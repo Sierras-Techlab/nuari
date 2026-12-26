@@ -20,6 +20,7 @@ api/src/generated/prisma/
 *.log
 .codex-log/
 graphify-out/
+api/.nuari-api-port*
 
 # Editor and operating system
 .idea/

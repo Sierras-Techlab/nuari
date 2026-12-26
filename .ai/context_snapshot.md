@@ -1,60 +1,117 @@
 # Context snapshot
 
-- Actualizado: 2026-08-31
-- Estado del repositorio: frontend y API verificados como proyectos npm independientes
-- Fase: preparado para elegir y diseñar el primer corte vertical de negocio
+- Actualizado: 2026-12-26
+- Estado del repositorio: FEAT-001 y FEAT-002 cerradas; unificada la administración de miembros en `/app/equipo` el 2026-10-14. Los flujos principales de autenticación, configuración, invitaciones, permisos y revocación fueron validados manualmente.
+- Fase: identidad, organización y membresías principales completadas. Equipo administra cuentas reales por API con listados y paneles de gestión; la ruta anterior redirige con guardia. FEAT-003 B1–B10 completados; Clientes, Servicios, Profesionales, categorías y habilitaciones consumen persistencia API. FEAT-004 B1–B7 implementados y verificados; B8a integra la Agenda con APIs reales y el diseño Canvas; B8b incorpora el turnero público, comprobante y Gestión de Reserva basada en el HTML aprobado. B8b espera validación visual/manual del usuario; B9 sigue pendiente.
 
 ## Objetivo actual
 
-Seleccionar el negocio piloto del MVP y definir el primer flujo vertical que reemplace un registro manual real.
+FEAT-001/002 y FEAT-003 B1–B10 están completadas. `/app/equipo` administra accesos y `/app/profesionales` fichas laborales. FEAT-004: las reglas y precisiones E1–E5 fueron aprobadas; B1 está aplicado en Neon Feat10 y dev; B2–B7 implementados y verificados. B8a (Agenda administrativa), el flujo de reserva pública y Gestión de Reserva de B8b están implementados; B8b espera revisión visual/manual del usuario. B9 sigue pendiente. Neon producción no se usó para FEAT-004 ni TASK-24. TASK-24 ya integra gestión de hoteles, tipos y habitaciones físicas con persistencia API; su migración está aplicada en Neon dev y falta integración PostgreSQL aislada. TASK-20 (reservas y estadías) sigue pendiente. Piloto/métrica y retención/privacidad siguen pendientes.
 
-## Completado
+## Estado verificable
 
-- Frontend ubicado en `app/` y API ubicada en `api/`.
-- Raíz limitada a aplicaciones, documentación y archivos de coordinación; sin dependencias JavaScript generadas.
-- Cada proyecto declara Node.js 24, npm 11 y posee su propio `package-lock.json`.
-- `npm ci` aprobado en ambos proyectos.
-- Cliente Prisma 7 regenerado desde `api/`.
-- Dependencia no utilizada `@nestjs/mau` eliminada junto con su script de deploy.
-- Documentación canónica migrada a rutas y comandos npm.
-- Guía compartida para agentes actualizada; roles de OpenCode, flujo de tareas y fuentes canónicas documentados en `AGENTS.md`.
+- [TASK-18](../docs/tasks/TASK-18-redisenio-equipo.md) integra el rediseño de Equipo en los tres rubros con la API de miembros e invitaciones. Pasaron 70 pruebas focalizadas, typecheck, lint web y cinco recorridos de Chromium con respuestas sintéticas. Queda ejecutar Playwright de autenticación y permisos con PostgreSQL aislado.
+
+- [TASK-16](../docs/tasks/TASK-16-pagina-publica-del-negocio.md) implementa la página pública por rubro en `/{slug}` y gestión en `/{slug}/gestionar`. Chromium con API simulada verificó los tres rubros, el 404, los enlaces anteriores y la gestión con fragmento. La integración y Playwright con PostgreSQL requieren las URLs de prueba aisladas.
+
+- [TASK-19](../docs/tasks/TASK-19-ficha-publica-personalizable.md) amplía `/{slug}` con publicación opt-in y apariencia persistida. La tarjeta mantiene su fondo configurable y agrupa contacto/horarios; el dropdown inicia cerrado con estado, horario de hoy y acceso “Ver semana”. Prueba pública 4/4, typecheck y lint PASS. La portada fotográfica depende de TASK-23. Migración pública aplicada en Neon dev; integración/E2E aislados no ejecutados por falta de URLs de prueba.
+
+- [TASK-20](../docs/tasks/TASK-20-reservas-de-alojamiento.md) define reservas públicas e internas con habitación física asignada, cliente responsable, check-in/check-out e historial. Depende de TASK-24; implementación no iniciada.
+
+- [TASK-21](../docs/tasks/TASK-21-politica-de-cobro-de-turnos.md) define política de cobro predeterminada por negocio y override por servicio; permite pago en local y prepara prepago online para una futura integración de pasarela. Implementación no iniciada.
+
+- [TASK-22](../docs/tasks/TASK-22-horarios-de-atencion.md) implementa horarios comunes en Configuración para los tres rubros y conserva el editor de Agenda sobre el mismo calendario BUSINESS; la ficha los muestra sólo con opt-in. La migración `20261226194500_calendar_weekday_iso_range` corrige el `CHECK` weekday 0–6 que rechazaba domingo 7; aplicada en Neon dev y Prisma está al día. API 43/43, calendario 4/4, web 15/15, typecheck y lint — PASS. No se ejecutaron E2E ni integración PostgreSQL.
+
+- [TASK-23](../docs/tasks/TASK-23-carga-de-imagenes.md) define carga de logo y portada de la ficha pública con Next.js, NestJS y R2 mediante URL S3 firmada; integración prevista en Configuración y `/{slug}`. Contrato inicial; implementación y bucket aún no iniciados.
+
+- [TASK-24](../docs/tasks/TASK-24-gestion-de-hoteles-y-habitaciones.md) implementa administración de hoteles, tipos y habitaciones físicas con aislamiento por organización, archivo lógico y API/UI integradas. Lista y detalle siguen el mockup; el detalle tiene selector, resumen, tabs y filtros. Las mutaciones preservan la propiedad activa. API typecheck/lint/build PASS; Organizations 44/44. Web typecheck/lint PASS y prueba de hoteles 3/3 PASS. “Reservada”/“Ocupada” quedarán derivadas de TASK-20. Build web bloqueado al descargar Google Fonts sin red. Migración `20261227010000_hospitality_rooms` aplicada en Neon dev y `prisma migrate status` confirma schema actualizado; integración PostgreSQL aislada pendiente por falta de `TEST_DATABASE_URL`/`TEST_DIRECT_URL`.
+
+
+- [TASK-17](../docs/tasks/TASK-17-puerto-api-local.md) habilita puerto dinámico de Nest en desarrollo y descubrimiento por solicitud desde Next. Con 3001 ocupado, dos arranques sucesivos pasaron health y CSRF a través del mismo Next. Pasaron 48 pruebas focalizadas, typecheck de ambos proyectos, build y lint de API y lint focalizado web. El lint global web pasó en la verificación de TASK-18.
+
+- [TASK-15](../docs/tasks/TASK-15-redisenio-clientes.md) integra el rediseño Gemini de Clientes con el adaptador real para los tres rubros. Directorio con filtros y paneles laterales de ficha, alta y edición. Pruebas web, typecheck y Playwright sintético de escritorio, móvil y teclado aprobados. Los recorridos de catálogo y Agenda requieren PostgreSQL aislado.
+
+- [TASK-14](../docs/tasks/TASK-14-navegacion-y-experiencia-operativa.md) implementa navegación y textos por rubro, rutas protegidas por tipo y listados operativos con acciones bajo demanda. La comparación sintética de solicitudes y tiempos figura en la tarea. Playwright sintético de escritorio, móvil y teclado pasó. Los recorridos contra la API real quedaron bloqueados por falta de `TEST_DATABASE_URL` aislada.
+
+- [TASK-13](../docs/tasks/TASK-13-registration-csrf-errors.md) corrige la lectura de errores Axios y el reintento CSRF. La API local se reinició con `WEB_ORIGIN=http://localhost:3000`, el origen actual de Next. El POST de Clientes pasó CSRF y llegó a la guardia de sesión. Pasaron 9 pruebas unitarias, 1 HTTP, lint y typecheck de la API. Playwright de autenticación sigue pendiente por falta de `TEST_DATABASE_URL` aislada.
+
+- La [TASK-12](../docs/tasks/TASK-12-structured-api-logging.md) incorpora logs de la API con hora UTC, correlación, errores y eventos operativos. La terminal de desarrollo usa una vista legible y producción conserva JSON por defecto. Typecheck, lint, 180 pruebas, build y smoke de ambos formatos pasaron. La captura y retención en despliegue quedan por configurar.
+
+- FEAT-004 aprobado: correcciones de estados finales sólo OWNER/ADMIN con motivo y auditoría; reparto por cantidad CONFIRMED/COMPLETED en el día local del negocio (excluye CANCELLED/NO_SHOW); EMPLOYEE opera dentro de reglas normales y sólo ve datos operativos necesarios; tokens públicos hasheados y revocables, máximo propuesto 30 días sujeto a retención; rechazar horas inexistentes, desambiguar repetidas por offset y bloquear cambios de zona con reservas futuras hasta resolver impacto.
+- FEAT-004 B1: `api/prisma/migrations/20261014211225_scheduling_appointments` aplicado en Neon `Feat10` aislada y en dev (`ep-shiny-firefly-b6z1ay37`); en ambos `migrate deploy` confirmó el esquema al día. En Feat10: PostgreSQL 18.6 y `btree_gist` confirmados, `prisma validate`, typecheck, lint, preflight unitario 8/8, estado de migraciones y suite `appointments-constraints.integration-spec.ts` 2/2 — PASS. Las seis migraciones se aplicaron también desde cero en una base temporal de `Feat10`; estado al día y la base temporal se eliminó al terminar. En dev se regeneró Prisma Client; typecheck/lint API PASS y pruebas unitarias focalizadas de scheduling 29/29 PASS. No se ejecutaron pruebas con fixtures en dev. Sin commits.
+- FEAT-004 B2: `TimeZoneAdapter` usa Temporal polyfill porque Node 24.16 del runtime no expone Temporal; dependencia fijada `@js-temporal/polyfill@0.5.1` (ISC) con `jsbi` (Apache-2.0). Convierte local↔UTC validando IANA/offset, rechaza gaps y ambigüedad sin offset, calcula días de 23/25h y fecha omitida. Helpers puros validan defaults/rangos, notice/cutoff transcurridos y horizonte local inclusivo con Clock inyectado. Pruebas focalizadas 11/11, typecheck y lint PASS. Sin endpoints, frontend, migraciones ni commits.
+- FEAT-004 B3: `AvailabilityModule` expone settings y calendarios tenant-aware; config OWNER/ADMIN, lectura operativa disponible a EMPLOYEE; DTOs estrictos, If-Match, locks por organización/calendario, reemplazo atómico de ventanas/overrides/ausencias y detección de reservas futuras incompatibles. `SchedulingReadModule` importa sólo DatabaseModule y proyecta ocupaciones/política de bloqueo timezone; cambios directos o derivados de country se bloquean mientras haya reservas futuras/en curso o reglas locales no vacías. Organización nueva crea settings y calendario BUSINESS. En Feat10: prueba HTTP 1/1 PASS; suites unitarias focalizadas 45/45, typecheck y lint PASS. Sin migración, frontend ni commits.
+- FEAT-004 B4: motor puro y endpoint privado `GET /organizations/:id/availability`; cruza ventanas/overrides/ausencias BUSINESS y STAFF, duración real, ocupaciones, modos SPECIFIC/ANY/NONE, consulta por rango/instante, cursor vinculado a filtros y `no-store`. Capacidades acotadas de ServiceCatalog/Staff no exponen repositorios. Feat10: integración HTTP 1/1 PASS; pruebas unitarias focalizadas 24/24, typecheck y lint PASS. Sin migración ni frontend. Un defecto de combinación `at`+rango parcial se reprodujo y quedó cubierto por prueba.
+- FEAT-004 B5: `POST /organizations/:id/appointments` crea una cita CONFIRMED con cliente existente, servicio/modo/profesional elegible y disponible; bloqueos ordenados y verificación bajo transacción, snapshots, evento CREATED y submission idempotente atómicos. ANY coordina por tenant/día local, cuenta CONFIRMED/COMPLETED, omite CANCELLED/NO_SHOW y desempata por UUID. OWNER/ADMIN/EMPLOYEE reservan; EMPLOYEE no añade nota interna. Respuesta omite contactos/notas. Pruebas Feat10 2/2 PASS (incluye replay idéntico/concurrente, misma clave con body distinto, doble reserva en simultáneo y reparto diario); unidades focalizadas 15/15, typecheck y lint PASS. Sin migración/frontend/commits. El secreto dedicado `BOOKING_SUBMISSION_SECRET` figura en `.env.example`.
+- FEAT-004 B6: list/detail/eventos privados y ciclo de vida con ETag/If-Match: cancelación según cutoff congelado, cierre administrativo, corrección auditada y reprogramación transaccional. EMPLOYEE no ve contactos/notas/motivos privados ni completa, marca ausencia o corrige. Integración Feat10 3/3, pruebas unitarias focalizadas, typecheck y lint PASS.
+- FEAT-004 B7: API pública opt-in por slug y suscripción, catálogo seguro, disponibilidad con anticipación/horizonte públicos, staff paginado sólo para CUSTOMER_CHOICE, Guest Customer sin matching, alta atómica con token HMAC dedicado hasheado y expiración endAt+30 días, gestión/reschedule/cancel por token, revocación OWNER/ADMIN y rate limits. CSRF anónimo y respuestas sin datos privados. `test/public-booking.integration-spec.ts` contra Neon Feat10 3/3 PASS; pruebas de token 2/2 PASS; typecheck/lint PASS. Sin migración, frontend ni commits. La retención sigue pendiente; el TTL queda sujeto a ella.
+- FEAT-004 B8a: `/app/agenda` consulta reservas, disponibilidad, configuración/calendarios, servicios, profesionales y clientes existentes mediante contratos same-origin; incorpora vistas diaria/semanal, filtros, detalle, creación, reprogramación, cancelación, cierre por permisos, descansos, ausencias y horas no disponibles. `GET /organizations/:id/scheduling/calendars` ahora incluye ausencias tenant-aware. Typecheck frontend, lint focalizado y 6 pruebas focalizadas PASS; typecheck/lint API focalizados y `test/scheduling.integration-spec.ts` en Feat10 1/1 PASS. Sin migración ni commits. La Agenda espera revisión visual del usuario.
+- FEAT-004 B8b — turnero público y gestión: `/[slug]` usa catálogo y disponibilidad reales; respeta CUSTOMER_CHOICE/AUTO_ASSIGN/NO_ASSIGNMENT, zona IANA, slots paginados, límites públicos e idempotencia. Incluye confirmación y comprobante imprimible. `/[slug]/gestionar` integra el diseño Gemini aprobado para consulta, cancelación y reprogramación, usa token privado sólo desde fragmento y lo elimina de la barra antes de resolver; consulta disponibilidad real excluyendo únicamente la reserva editada y envía If-Match. Servicio y cliente permanecen inmodificables. Verificación focalizada frontend: 30/30 tests, typecheck y ESLint de archivos modificados PASS. Esquema FEAT-004 disponible también en dev; las pruebas de integración de gestión no se ejecutaron contra dev. La revisión visual/manual del usuario sigue pendiente. B9 pendiente. Sin commits. La fuente Satoshi no está instalada en el repo, se usa Manrope como fallback sin CDN.
+- `app/` y `api/` son proyectos npm independientes; el frontend usa Next.js y la API usa NestJS.
+- La raíz de Turbopack está fijada explícitamente en `app/next.config.ts`.
+- Registro, login, logout, recuperación/verificación de correo y onboarding usan el transporte same-origin `/api`; la creación inicial y los contextos de organización provienen de la API. `/onboarding` y cada página `/app/**` verifican contexto server-side.
+- `/app/configuracion` está integrada con la API (`GET /api/organizations/:id` y `PATCH /api/organizations/:id`), validaciones regionales, guardado reactivo, restricción de slug solo a OWNER y aviso explicativo para carga de logos.
+- `/app/equipo` conserva el diseño de tarjetas, búsqueda y filtros, y administra miembros activos e invitaciones reales por API, incluyendo roles, identificación de la cuenta actual, revocación confirmada y protección del último OWNER. `/app/configuracion/miembros` pasa por la misma guardia de negocio y redirige a `/app/equipo`; Configuración enlaza a la ruta principal.
+- `/invitacion/[token]` está implementada fuera del dashboard con diseño fiel de Gemini Canvas: consulta pública del token, opciones de login/registro, sesión automática tras registro, verificación de identidad por correo, retorno seguro a la invitación y aceptación atómica con asignación directa a la organización.
+- `DELETE /api/organizations/:id/members/:memberId` conserva la cuenta y su historial y marca la membresía `INACTIVE`; `GET /members` lista sólo `ACTIVE`. `/auth/me` reelige una organización activa válida o conserva la sesión sin tenant y reporta `ACCESS_REVOKED`; `/onboarding` explica la revocación y permite crear una organización sólo si el backend lo habilita. `TenantGuard` sigue resolviendo la membresía activa en cada petición.
+- La verificación desde invitaciones conserva `returnTo` validado en el correo de verificación, por lo que funciona al abrirlo en otra pestaña; el reenvío no invalida el último token utilizable si la entrega falla y las confirmaciones repetidas de la misma cuenta verificada son idempotentes.
+- `/verify-email` informa “Revisá tu correo” cuando todavía no hay token, requiere una acción explícita para confirmar y muestra un estado de éxito sin redirigir automáticamente. El email de registro se transfiere como dato efímero de `sessionStorage`, el token se limpia de la URL, y los enlaces de invitación conservan `returnTo` validado. Reenvíos comunican éxito, error y rate limit; un token inválido puede ofrecer continuar si `/auth/me` confirma que la cuenta ya está verificada.
+- Limitaciones vigentes: el dispatcher en memoria no garantiza recepción, rebotes ni reintentos durables de correo; la carga de logos está deshabilitada hasta disponer de almacenamiento seguro; Caja sigue en modo demo/local. La política de retención sigue pendiente. No hay un archivo Satoshi local y no se agregó CDN; Agenda usa Satoshi si está instalado y Manrope como fallback. La validación manual de Agenda todavía está pendiente.
+- FEAT-003 B1: el esquema inicial de Customer, ServiceCategory, Service, StaffMember y StaffService se aplicó con migración aditiva `20261014140000_operational_catalog` a la rama Neon `dev` (`ep-shiny-firefly-b6z1ay37`). Quedan pendientes tests directos de constraints en una DB desechable.
+- FEAT-003 B10 (2026-10-14): Playwright build/start del catálogo 2/2 PASS; API HTTP E2E 1/1 PASS contra Neon dev autorizado. Build, lint y typecheck de `api/` y `app/` — PASS. Prisma informó cinco migraciones existentes y ninguna pendiente; B10 no creó ni aplicó migraciones. Flujos cubiertos: SSR privado, alta de cliente/servicio/profesional, asociación, persistencia tras recarga/relogin, cambio de tenant, EMPLOYEE, permisos, revocación y vencimiento de suscripción.
+- FEAT-003 B2: API base con matriz de permisos cerrada por rol, denegación de permisos desconocidos, TenantContext explícito, permisos conjuntos, parseo de If-Match y capacidad pública acotada para auditoría operacional sin valores PII.
+- FEAT-003 B3: módulo NestJS de clientes con endpoints tenant-aware de listado/ficha/alta/PATCH y candidatos de duplicados. Usa permisos, CSRF, sesión y suscripción; oculta notes a EMPLOYEE y registra mutaciones/auditoría en una transacción. Sin migración ni integración frontend.
+- FEAT-003 B4: `ServiceCatalogModule` ofrece CRUD versionado de categorías y servicios, precios exactos `Decimal(12,2)`, filtros/paginación, auditoría y `requireService(ctx,id,tx?)`. Cambio de moneda/country bloqueado por `Organization FOR UPDATE`; requiere confirmación si cambia efectivamente, responde 409 ante cualquier precio persistido y sincroniza moneda/versiones de servicios sin precio dentro de una transacción. No cambió esquema ni creó migración. Sin integración frontend.
+- FEAT-003 B5: `StaffModule` ofrece directorio básico paginado y CRUD de fichas laborales tenant-aware; email/teléfono sólo aparecen en ficha `staff:manage`, `userId` queda null y no se crean cuentas, membresías, invitaciones ni sesiones. PATCH versionado, auditoría sin valores de contacto; sin cambio de esquema ni migración.
+- FEAT-003 B6: API bidireccional de habilitaciones con permisos conjuntos. PUT/DELETE usan If-Match de Service; locks en orden Service → StaffMember, estado activo validado tras lock y no-op idempotentes que preservan versión. Archivar conserva la relación.
+- FEAT-003 B7: `/app/clientes` usa la API para páginas/búsqueda/estado, alta/edición/archivo/reactivación y candidatos duplicados no bloqueantes. EMPLOYEE puede alta/edición, no ve notas ni controles de archivo. Las solicitudes tardías de un tenant anterior se descartan. Clientes salió de `WorkspaceSource`; Caja/Agenda permanecen locales.
+- FEAT-003 B8: `/app/servicios` gestiona servicios, categorías y habilitaciones desde API; conserva precios como strings decimales, requiere modo de asignación explícito y muestra profesionales al abrir el detalle. Configuración confirma cambios monetarios y explica el bloqueo por importes existentes. Agenda conserva su catálogo demo local.
+- FEAT-003 B9: `/app/profesionales` administra fichas laborales con API paginada, búsqueda/estado, alta, edición, archivo/reactivación y contactos opcionales para OWNER/ADMIN. EMPLOYEE sólo ve directorio mínimo; el detalle administrativo carga contactos y servicios habilitados. No crea cuentas, membresías ni invitaciones. Navegación separa Profesionales de Equipo, que sigue administrando accesos; la ruta legado conserva su redirect protegido.
+- Verificación B9 (2026-10-14, `app/`): pruebas focalizadas de ProfessionalsScreen, transporte API, navegación móvil, TeamScreen y rutas privadas — 44/44 PASS en 5 archivos; typecheck y lint focalizado — PASS. Integración `test/staff.integration-spec.ts` contra Neon dev autorizada `ep-shiny-firefly-b6z1ay37` — 1/1 PASS. Sin esquema ni migración.
+- Verificación B1 (2026-10-14, `api/`): `npx prisma validate`, `npm run db:generate`, `npm run typecheck` — PASS; migración aplicada y `npx prisma migrate status` — esquema al día.
+- Verificación B2 (2026-10-14, `api/`): suites focalizadas de permisos, guards, If-Match y OrganizationsService — 43/43 PASS en 4 archivos; `npm run typecheck` y `npm run lint` — PASS. No se ejecutaron suites completas ni Playwright.
+- Verificación B3 (2026-10-14, `api/`): integración `test/customers.integration-spec.ts` contra Neon dev — 5/5 PASS; DTO/normalización focalizada — 6/6 PASS; `npm run typecheck` y `npm run lint` — PASS. Harness limpia sus fixtures. No se ejecutaron suites completas ni Playwright.
+- Verificación B4 (2026-10-14, `api/`): Prisma validate/generate, typecheck y lint — PASS; pruebas unitarias focalizadas de Organizations, DTOs y ServiceCatalog — 57/57 PASS en 4 archivos; `test/service-catalog.integration-spec.ts` contra Neon dev `ep-shiny-firefly-b6z1ay37` — 3/3 PASS, incluida carrera de primer precio/cambio de moneda. `npx prisma migrate status` confirmó 5 migraciones aplicadas y esquema al día; no se creó migración en B4. Sin suites completas ni Playwright.
+- Verificación B5 (2026-10-14, `api/`): `test/staff.integration-spec.ts` contra Neon dev autorizado `ep-shiny-firefly-b6z1ay37` — 1/1 PASS; typecheck y lint — PASS. No se creó migración. No se ejecutaron suites completas ni Playwright.
+- Verificación B6 (2026-10-14, `api/`): `test/staff-services.integration-spec.ts` contra Neon dev autorizado `ep-shiny-firefly-b6z1ay37` — 2/2 PASS; typecheck y lint — PASS. No se creó migración. No se ejecutaron suites completas ni Playwright.
+- Verificación B7 (2026-10-14, `app/`): pruebas focalizadas de ClientsScreen, transporte API/CSRF, fuentes Workspace y guardas — 29/29 PASS en 5 archivos; `npm run typecheck` y lint focalizado — PASS. No se ejecutaron suites completas ni Playwright.
+- Verificación B8 (2026-10-14, `app/`): pruebas focalizadas de Servicios, Settings, transporte de versiones, Agenda y Clientes — 35/35 PASS en 5 archivos; `npm run typecheck` y lint focalizado — PASS. No se ejecutaron suites completas ni Playwright.
+- Verificaciones focalizadas de revocación (ejecutadas antes de la unificación):
+  - API unitarias (`npx vitest run src/organizations/organizations.service.spec.ts src/organizations/tenant.guard.spec.ts`): 21/21 PASS.
+  - API integración (caso `persists member revocation` en `test/auth.integration-spec.ts`): 1/1 PASS contra PostgreSQL de pruebas aislado; sin migraciones.
+  - `npm run lint` y `npm run typecheck` en `api/` y `app/`: PASS.
+- Verificación UX de correo (2026-10-14): `npx vitest run src/components/auth/recovery-form.test.tsx src/components/auth/auth-form.test.tsx` en `app/` — 28/28 PASS; `npm run lint` — PASS; `npm run typecheck` — PASS.
 
 ## Decisiones vigentes
 
-- `Organization` es el tenant boundary.
-- Frontend y API son desplegables y proyectos npm independientes.
-- La API es la única capa con acceso directo a PostgreSQL.
-- La comunicación inicial web/API es REST mediante Axios.
-- El backend inicia como monolito modular, no como microservicios.
-- La API se implementará con NestJS y la autenticación será propia; sus requisitos base están en `docs/architecture/decisions/ADR-005-custom-authentication.md`.
-- Prisma permanece en la versión mayor 7 hasta evaluar explícitamente otra versión mayor.
+- `Organization` es el límite de tenant; las operaciones requieren membresía y autorización verificadas por la API.
+- Frontend y API son desplegables separados; la API es la única capa con acceso directo a PostgreSQL.
+- La comunicación web/API inicial utiliza el transporte same-origin `/api` con proxy al backend.
+- El backend es un monolito modular NestJS con autenticación propia según [`ADR-005`](../docs/architecture/decisions/ADR-005-custom-authentication.md).
+- Prisma permanece en la versión mayor 7.
 
-## Verificación de la migración
+## Decisiones de producto de FEAT-003 — aprobadas; funcionalidad operativa pendiente
 
-- `npm ci` aprobado en ambos proyectos.
-- Lint y typecheck aprobados en frontend y API.
-- 5 pruebas unitarias del frontend y 11 de la API aprobadas.
-- Prueba HTTP end-to-end de la API aprobada.
-- Builds de producción aprobados en ambos proyectos.
-- Web respondió HTTP 200 y la API devolvió `{ "status": "ok" }`.
-- Auditoría del frontend y del árbol productivo de la API: 0 vulnerabilidades.
-- Dos lockfiles, uno por proyecto, y ningún manifiesto, lockfile o directorio de dependencias en la raíz.
+- EMPLOYEE consulta clientes, servicios y profesionales y crea/edita clientes, sin administrar servicios, precios ni personal. Sin acceso por defecto a gastos, cierres de caja o reportes financieros generales.
+- StaffMember separado de OrganizationMember, con vínculo opcional y explícito a cuenta Nuari; sin acceso automático.
+- Preparar funciones futuras opcionales por organización de ventas/servicios desde móvil, fichaje y estadísticas por empleado; capacidades configurables sin promover a ADMIN y profesional ejecutante distinto del usuario que registra. No implementarlas ahora.
+- Cierre adicional aprobado: notas internas OWNER/ADMIN, archivo lógico sin perder historial, datos básicos del personal visibles y sensibles sólo OWNER/ADMIN, duplicados no bloqueantes, decimal exacto sin conversión automática, selección por servicio, duración 5–720 y sección independiente para profesionales conservando rutas de Clientes/Servicios.
+- Cierre técnico: Decimal(12,2); cambio monetario confirmado y bloqueado con importes existentes; CUSTOMER_CHOICE/AUTO_ASSIGN/NO_ASSIGNMENT con sugerencia CUSTOMER_CHOICE sólo si hay habilitados, sin default DB ni omisión del modo en el alta actual; IN_PERSON inicial y remoto futuro; archivo OWNER/ADMIN; /app/profesionales, etiqueta Profesionales, y /app/equipo para accesos.
+- Contrato canónico: TASK-09 secciones 1.4 y 10 y ADR-007. B1–B10 completados. La autorización no convirtió propuestas técnicas restantes en decisiones aprobadas. Siguen pendientes piloto/métrica, revisión visual Canvas, retención y definiciones de features futuras. Pruebas directas de constraints en DB desechable y despliegue desde cero también siguen pendientes.
 
-## Próxima tarea
+## Próximo paso
 
-1. Elegir el tipo de negocio piloto.
-2. Describir su flujo manual actual y la métrica de validación.
-3. Diseñar el primer corte vertical, incluyendo modelo, contrato API e interfaz mínima.
+- Revisar los contratos [TASK-20](../docs/tasks/TASK-20-reservas-de-alojamiento.md) y [TASK-21](../docs/tasks/TASK-21-politica-de-cobro-de-turnos.md) antes de iniciar implementación. Los recorridos Playwright de Agenda y catálogo actualizados en [TASK-15](../docs/tasks/TASK-15-redisenio-clientes.md) requieren `TEST_DATABASE_URL` y `TEST_DIRECT_URL` de una base aislada; la revisión visual de B8b y B9 también siguen pendientes.
 
-## Contexto que debe leerse para la próxima tarea
+B8b turnero público, comprobante, contratos técnicos e interfaz de gestión implementados; esperar validación visual/manual del usuario antes de dar B8b por revisada. No iniciar B9. La TASK-10 conserva su texto de estado histórico por instrucción del usuario; el estado operativo vigente está registrado aquí y en ADR-008/009. La integración de reservas públicas pasó en PostgreSQL local aislado. Piloto/métrica y retención siguen pendientes.
 
-- `docs/product/mvp.md`
-- `docs/product/glossary.md`
-- `docs/architecture/modules.md`
-- `docs/architecture/data-model.md`
-- `docs/architecture/multi-tenancy.md`
-- `.ai/known_issues.md`
+La [TASK-11](../docs/tasks/TASK-11-agenda-inicial-y-publicacion-del-turnero.md) incorpora configuración semanal desde Agenda, publicación voluntaria por servicio y negocio, recuperación idempotente de altas e historial con catálogos vacíos. Las verificaciones se registran en la tarea. La revisión visual/manual de B8b y B9 siguen pendientes.
 
-## Nota operativa
+## Contexto para la próxima tarea
 
-El repositorio usa la rama `main` y el remoto `origin` apunta a `https://github.com/Sierras-Techlab/nuari.git`.
+- [`TASK-10 — FEAT-004: turnos, disponibilidad y citas`](../docs/tasks/TASK-10-feat-004-scheduling-availability-appointments.md)
+- [`TASK-09 — propuesta FEAT-003`](../docs/tasks/TASK-09-feat-003-operational-catalog.md)
+- [`TASK-08`](../docs/tasks/TASK-08-feat-002-organization-members-invitations.md)
+- [`TASK-07`](../docs/tasks/TASK-07-feat-001-authentication-onboarding.md)
+- [`docs/architecture/decisions/ADR-005-custom-authentication.md`](../docs/architecture/decisions/ADR-005-custom-authentication.md)
+- [`docs/architecture/multi-tenancy.md`](../docs/architecture/multi-tenancy.md)

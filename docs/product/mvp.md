@@ -8,7 +8,7 @@ El éxito inicial no se medirá por la cantidad de módulos construidos, sino po
 
 ## Estrategia de alcance
 
-El MVP debe implementar un único flujo vertical para un tipo de negocio piloto. La selección del piloto y del flujo todavía es una decisión abierta; por lo tanto, este documento no presenta como aprobado un listado funcional que aún no fue acordado.
+El MVP debe implementar un único flujo vertical para un tipo de negocio piloto. Barberías y negocios de servicios similares son el segmento inicial de exploración. Todavía falta seleccionar un piloto concreto, observar su operación y acordar una métrica. Agenda, Clientes, Servicios y Profesionales usan persistencia API. Equipo administra accesos reales y Caja conserva una demostración local. La experiencia por rubro se describe en [`TASK-14`](../tasks/TASK-14-navegacion-y-experiencia-operativa.md). El estado de implementación de Agenda y reservas figura en el [snapshot](../../.ai/context_snapshot.md). El MVP aún requiere validación con el piloto.
 
 Antes de iniciar funcionalidades de dominio se debe decidir:
 

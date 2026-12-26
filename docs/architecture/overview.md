@@ -2,7 +2,7 @@
 
 ## Estado
 
-Esta arquitectura está aplicada en la base técnica inicial. La raíz contiene una aplicación Next.js y una API NestJS como proyectos npm independientes; los módulos de negocio todavía no fueron implementados.
+Esta arquitectura está aplicada en la base técnica inicial. La raíz contiene una aplicación Next.js y una API NestJS como proyectos npm independientes. FEAT-003 B1–B10 implementaron el catálogo operativo persistente de clientes, categorías, servicios, fichas de profesionales y sus habilitaciones, con aislamiento por organización en API y frontend. La Agenda sigue siendo una demostración local; ventas, asistencia, reportes y asignación efectiva no forman parte de este alcance.
 
 ## Enfoque
 
@@ -14,7 +14,7 @@ Browser
    v
 Next.js web
    |
-   | HTTPS / REST
+   | same-origin /api rewrite; HTTPS / REST
    v
 NestJS API
    |
@@ -72,7 +72,7 @@ No se creará hasta que exista una tarea concreta que lo necesite.
 
 ## Comunicación
 
-La comunicación inicial entre web y API será REST sobre HTTPS. Axios será el cliente HTTP del frontend. La instancia centralizada deberá definir URL base, timeout, serialización y traducción consistente de errores.
+La comunicación entre browser y API usa REST same-origin en `/api`; Next.js reescribe al origen server-only de NestJS según [ADR-006](decisions/ADR-006-same-origin-web-api-transport.md). Axios centraliza base, credenciales, timeout, serialización y traducción de errores. NestJS sigue siendo el dueño de autenticación y autorización conforme a [ADR-005](decisions/ADR-005-custom-authentication.md); Next no añade una API de negocio paralela.
 
 La API será la única aplicación con acceso directo a PostgreSQL. El navegador nunca recibirá credenciales de base de datos.
 
