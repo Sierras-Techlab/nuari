@@ -3,6 +3,7 @@
   "services": {
     "api": {
       "root": "api/",
+      "entrypoint": "src/main.ts",
       "installCommand": "npm ci && npm run db:generate"
     },
     "app": {
