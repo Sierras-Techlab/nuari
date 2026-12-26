@@ -6,11 +6,7 @@
 Users
   |
   v
-Vercel: Next.js web
-  |
-  | HTTPS
-  v
-Container/VPS: NestJS API
+  Vercel Services: Next.js web + NestJS API
   |
   | TLS + pooled connection
   v
@@ -19,11 +15,15 @@ Neon PostgreSQL: São Paulo
 
 ## Frontend
 
-Next.js se desplegará inicialmente en Vercel. El navegador consume `/api` en el origen web; Next reescribe hacia Nest usando `API_INTERNAL_URL` server-only, según [ADR-006](decisions/ADR-006-same-origin-web-api-transport.md). La URL interna no se publica en componentes ni variables `NEXT_PUBLIC_*`.
+Next.js y NestJS se despliegan como servicios separados en el mismo proyecto Vercel mediante [`vercel.json`](../../vercel.json). El rewrite del proyecto envía `/api/*` al servicio Nest y el resto al servicio Next. El navegador consume `/api` en el mismo origen web.
+
+Next usa `API_INTERNAL_URL` server-only, inyectada por un service binding hacia Nest, para sus solicitudes server-side según [ADR-006](decisions/ADR-006-same-origin-web-api-transport.md). Vercel solo resuelve bindings en runtime, por eso Next no declara además un rewrite interno durante el build de Vercel. La URL interna no se publica en componentes ni variables `NEXT_PUBLIC_*`.
+
+Vercel Services está en beta. Validar el primer preview con health check, autenticación, CSRF, cookies y consultas PostgreSQL antes de habilitar tráfico de producción.
 
 ## API
 
-NestJS se desplegará como proceso o contenedor de larga duración. El proveedor concreto del runtime todavía no fue seleccionado. La operación inicial debe incluir:
+NestJS se despliega como Vercel Service/Function. La operación inicial debe incluir:
 
 - HTTPS mediante proxy o plataforma administrada.
 - Health check.
@@ -32,7 +32,9 @@ NestJS se desplegará como proceso o contenedor de larga duración. El proveedor
 - Variables de ambiente administradas fuera del repositorio.
 - Estrategia de despliegue y rollback.
 
-El runtime configura `WEB_ORIGIN` exacto para CORS con credenciales, CSRF y validación de origen. El proveedor de API todavía no está decidido: documentar la topología y los proxies confiables antes de interpretar cabeceras forwarded para rate limiting.
+El runtime configura `WEB_ORIGIN` exacto para CORS con credenciales, CSRF y validación de origen. Configurar `TRUSTED_PROXY_CIDRS` explícitamente para la infraestructura de ingreso; no habilitar confianza global.
+
+El servicio API requiere `DATABASE_URL`, `DIRECT_URL`, `WEB_ORIGIN`, `CSRF_SECRET`, `RATE_LIMIT_SECRET`, `BOOKING_SUBMISSION_SECRET`, `MANAGEMENT_TOKEN_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM` y `TRUSTED_PROXY_CIDRS`. Los cuatro secretos deben ser distintos y tener al menos 32 bytes. `DIRECT_URL` se usa para generar Prisma Client durante la instalación y para migraciones; no se usa en solicitudes normales. `API_INTERNAL_URL` llega al servicio Next por el binding de Vercel y no se configura manualmente.
 
 La API emite [logs estructurados](../development/setup.md#logs-de-la-api) por la salida estándar. El entorno de despliegue debe capturarlos y definir sus permisos y retención.
 
