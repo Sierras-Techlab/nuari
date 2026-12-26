@@ -2,6 +2,10 @@
 
 - Actualizado: 2026-12-26
 
+## Despliegue
+
+Vercel Services está configurado en `vercel.json` como beta para Next.js y NestJS. Falta validar un preview real con variables de entorno, binding, auth/CSRF y acceso a Neon antes de producción.
+
 ## Decisiones de producto abiertas
 
 ### Historial de invitaciones de Equipo

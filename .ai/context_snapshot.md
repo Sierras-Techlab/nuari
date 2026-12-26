@@ -1,6 +1,7 @@
 # Context snapshot
 
 - Actualizado: 2026-12-26
+- Despliegue: `vercel.json` configura Vercel Services para Next.js y NestJS, con `/api/*` hacia la API y binding server-side. `DIRECT_URL` debe estar disponible durante la instalación de API para generar Prisma Client. El primer preview y la validación de variables/servicios todavía están pendientes.
 - Estado del repositorio: FEAT-001 y FEAT-002 cerradas; unificada la administración de miembros en `/app/equipo` el 2026-10-14. Los flujos principales de autenticación, configuración, invitaciones, permisos y revocación fueron validados manualmente.
 - Fase: identidad, organización y membresías principales completadas. Equipo administra cuentas reales por API con listados y paneles de gestión; la ruta anterior redirige con guardia. FEAT-003 B1–B10 completados; Clientes, Servicios, Profesionales, categorías y habilitaciones consumen persistencia API. FEAT-004 B1–B7 implementados y verificados; B8a integra la Agenda con APIs reales y el diseño Canvas; B8b incorpora el turnero público, comprobante y Gestión de Reserva basada en el HTML aprobado. B8b espera validación visual/manual del usuario; B9 sigue pendiente.
 
