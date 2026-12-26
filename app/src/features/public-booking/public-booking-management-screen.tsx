@@ -66,6 +66,7 @@ export function PublicBookingManagementScreen({ slug }: { slug: string }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [token, setToken] = useState("");
+  const initialToken = useRef("");
   const [pageError, setPageError] = useState<string | null>(null);
   const [modal, setModal] = useState<"cancel" | "reschedule" | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -108,14 +109,14 @@ export function PublicBookingManagementScreen({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
-    let rawToken = "";
-    if (typeof window !== "undefined") {
-      rawToken = window.location.hash.slice(1);
-      if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+    // Strict Mode vuelve a ejecutar el efecto después de limpiar el fragmento.
+    if (window.location.hash) {
+      initialToken.current = window.location.hash.slice(1);
+      window.history.replaceState(null, "", window.location.pathname);
     }
+    const rawToken = initialToken.current;
     if (!tokenPattern.test(rawToken)) {
       // The fragment is unavailable during SSR, so invalid-link state must be set after hydration.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setView("invalid");
       return;
     }

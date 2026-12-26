@@ -19,18 +19,13 @@ import type { CreateAppointmentDto } from './appointments.dto.js';
 import type { PublicCreateAppointmentDto } from '../public-booking/public-booking.dto.js';
 import { deriveManagementToken, hashManagementToken } from '../public-booking/management-token.js';
 import { normalizeCustomerEmail, normalizeCustomerPhone } from '../customers/customers.service.js';
-import type { Subscription } from '../generated/prisma/client.js';
+import { hasActiveSubscription } from '../subscriptions/subscription.policy.js';
 
 type AssignmentKind = 'SPECIFIC' | 'ANY' | 'NONE';
 
 function notFound(): ApiError { return new ApiError(404, 'CUSTOMER_NOT_FOUND', 'No se encontró el cliente.'); }
 function unavailable(): ApiError { return new ApiError(409, 'SLOT_UNAVAILABLE', 'El horario ya no está disponible. Actualizá la disponibilidad e intentá de nuevo.'); }
 function configurationChanged(): ApiError { return new ApiError(409, 'BOOKING_CONFIGURATION_CHANGED', 'La configuración de reservas cambió. Actualizá la disponibilidad e intentá de nuevo.'); }
-
-function evaluatePublicSubscription(subscription: Subscription, now: Date): boolean {
-  if (subscription.status === 'TRIALING') return subscription.trialStartedAt <= now && now < subscription.trialEndsAt;
-  return subscription.status === 'ACTIVE' && !!subscription.paidThrough && subscription.paidThrough > now;
-}
 
 function postgresCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
@@ -162,11 +157,11 @@ export class AppointmentsService {
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Organization" WHERE "id" = ${organizationId}::uuid AND "slug" = ${slug} FOR SHARE`);
     await tx.$queryRaw(Prisma.sql`SELECT "organizationId" FROM "SchedulingSettings" WHERE "organizationId" = ${organizationId}::uuid FOR SHARE`);
     const [organization, settings, subscription] = await Promise.all([
-      tx.organization.findFirst({ where: { id: organizationId, slug }, select: { id: true, timezone: true } }),
+      tx.organization.findFirst({ where: { id: organizationId, slug, businessType: 'SERVICES' }, select: { id: true, timezone: true } }),
       tx.schedulingSettings.findUnique({ where: { organizationId } }),
       tx.subscription.findUnique({ where: { organizationId } }),
     ]);
-    if (!organization || !settings?.publicBookingEnabled || !subscription || !evaluatePublicSubscription(subscription, this.clock.now())) throw this.publicUnavailable();
+    if (!organization || !settings?.publicBookingEnabled || !hasActiveSubscription(subscription, this.clock.now())) throw this.publicUnavailable();
 
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Service" WHERE "organizationId" = ${organizationId}::uuid AND "id" = ${input.serviceId}::uuid FOR SHARE`);
     const publishedService = await tx.service.findFirst({ where: { id: input.serviceId, organizationId, active: true, publicBookable: true }, select: { id: true } });

@@ -16,6 +16,9 @@ Organization --< Customer
 - Un integrante del equipo puede existir sin credenciales de acceso.
 - La membresía autenticable (`OrganizationMember`) no es el integrante operativo (`StaffMember`). Un empleado invitado puede tener acceso sin que se cree automáticamente una ficha de personal, turno u horario.
 - La sesión puede recordar una organización seleccionada, pero esa preferencia no autoriza el acceso: la API valida su membresía activa en cada operación.
+- `Organization` conserva la visibilidad pública opcional y la apariencia de su ficha. Nombre y rubro son públicos; los datos de contacto y ubicación requieren activación explícita y se filtran en la proyección anónima de la API. Colores, fondos y portadas usan valores admitidos; no se guardan HTML ni CSS arbitrarios.
+- `Organization.publicFields.hours` habilita opcionalmente la proyección pública de horarios. El dato proviene del calendario BUSINESS existente (`BookingCalendar`, `CalendarWeeklyWindow` y `CalendarDayOverride`); no crea un segundo horario editable. Los calendarios STAFF y `CalendarTimeOff` no se incluyen.
+- `CalendarWeeklyWindow.weekday` usa ISO 1–7 (lunes a domingo), igual que `Temporal.PlainDate.dayOfWeek`; la restricción persistida aplica ese mismo rango.
 
 ## Suscripción
 
@@ -73,6 +76,23 @@ La migración `20261014211225_scheduling_appointments` se aplicó en la rama Neo
 B2 añade `api/src/availability/time-zone-adapter.ts` y `scheduling-time-policy.ts`: conversión civil/UTC, validación estricta de offset para horas repetidas, rechazo de horas inexistentes, límites de día local y políticas puras con Clock inyectado. El runtime Node 24.16 no expone Temporal; la API fija `@js-temporal/polyfill` 0.5.1 (ISC), aislado detrás del adaptador para evitar implementar reglas DST propias. El horizonte se compara por fecha civil local inclusiva; anticipación y cutoff se comparan como minutos transcurridos. Estos helpers aún no están conectados a endpoints ni a calendario persistido.
 
 B3 expone `GET/PATCH /organizations/:id/scheduling/settings`, lectura y gestión versionada de calendarios, ventanas semanales, overrides y ausencias. Los permisos se validan en backend: EMPLOYEE consulta datos operativos; sólo OWNER/ADMIN modifica políticas o calendarios. `SchedulingReadModule` importa únicamente DatabaseModule; todas sus proyecciones requieren organización explícita y filtran tenant/status/ventana. Las mutaciones toman lock de Organization y calendario, incrementan version con If-Match y rechazan con `SCHEDULE_HAS_BOOKINGS` una regla que quite cobertura o una ausencia que se cruce con una reserva futura. Cambios efectivos de timezone, incluidos los derivados de country, se bloquean transaccionalmente con reservas CONFIRMED futuras/en curso o reglas locales persistidas. B3 no agrega migración.
+
+`Service.publicBookable` y `SchedulingSettings.publicBookingEnabled` controlan la publicación voluntaria. Los servicios nuevos son privados. Publicar un servicio valida la cobertura semanal y, cuando corresponde, una habilitación profesional activa con calendario compatible. Habilitar el turnero exige al menos un servicio publicado que cumpla esas condiciones. La despublicación conserva las reservas y sus reglas de gestión vigentes. [TASK-11](../tasks/TASK-11-agenda-inicial-y-publicacion-del-turnero.md) describe el recorrido y sus pruebas.
+
+## Hotelería
+
+```text
+Organization --< Hotel --< RoomType
+                 \----------------< Room
+RoomType --< Room
+```
+
+- `Hotel`, `RoomType` y `Room` son entidades operativas tenant-aware. Una organización puede administrar varios hoteles.
+- `RoomType` agrupa capacidad, características y tarifa base. `Room` representa una unidad física identificada por nombre/número dentro del hotel.
+- Las FK compuestas garantizan que habitación, tipo y hotel pertenezcan al mismo tenant y que la habitación refiera a un tipo de su hotel.
+- Las tarifas usan `Decimal(12,2)` y la moneda vigente de Organization; Organization bloquea cambios efectivos de moneda si existen tarifas de habitación persistidas.
+- Publicación y archivo son estados distintos: despublicar conserva configuración; archivar oculta de la gestión activa. Las entidades se archivan lógicamente para preservar historial.
+- La disponibilidad por fechas, asignación a estadías, huéspedes y check-in/check-out pertenecen a TASK-20 y no se implementan en TASK-24.
 
 ## Comercio
 

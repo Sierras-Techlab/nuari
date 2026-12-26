@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ApiError } from '../common/errors.js';
 import type { TransactionContext } from '../common/transaction.js';
+export { publicationIssue } from './publication-readiness.js';
 
 export interface BookingScope {
   organizationId: string;

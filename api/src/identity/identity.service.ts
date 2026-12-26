@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import type { TransactionContext } from '../common/transaction.js';
 import { Clock } from '../common/clock.js';
@@ -6,6 +6,7 @@ import { isToken, randomToken, sha256 } from '../common/crypto.js';
 import { ApiError, invalidToken, unauthenticated } from '../common/errors.js';
 import type { SessionPrincipal } from '../common/request.js';
 import { SecurityConfig } from '../common/security.config.js';
+import { serverLogs } from '../common/logging/structured-logger.js';
 import { EmailDispatcher } from '../integrations/email-dispatcher.js';
 import { PasswordHasher } from './password-hasher.js';
 import { isSafeReturnTo, type RegisterDto } from './identity.dto.js';
@@ -17,7 +18,6 @@ type TokenPurpose = 'verification' | 'reset';
 
 @Injectable()
 export class IdentityService {
-  private readonly logger = new Logger(IdentityService.name);
   constructor(private readonly db: PrismaService, private readonly hasher: PasswordHasher, private readonly clock: Clock, private readonly dispatcher: EmailDispatcher, private readonly config: SecurityConfig) {}
 
   async lockUser(tx: TransactionContext, userId: string): Promise<User> {
@@ -71,7 +71,7 @@ export class IdentityService {
 
   async login(email: string, password: string, presentedToken?: string) {
     const observed = await this.db.user.findUnique({ where: { email }, include: { credential: true } });
-    const invalid = () => { this.logger.warn('login_failed'); return new ApiError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.'); };
+    const invalid = () => { serverLogs.warning('auth.login_failed'); return new ApiError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.'); };
     if (!observed?.credential) { await this.hasher.verifyDummy(password); throw invalid(); }
     if (!await this.hasher.verify(observed.credential.passwordHash, password)) throw invalid();
     const rehashed = this.hasher.needsRehash(observed.credential.passwordHash) ? await this.hasher.hash(password) : undefined;
@@ -124,7 +124,7 @@ export class IdentityService {
   async logout(token?: string): Promise<void> {
     if (isToken(token)) {
       await this.db.session.updateMany({ where: { tokenHash: sha256(token), revokedAt: null }, data: { revokedAt: this.clock.now() } });
-      this.logger.log('session_revoked');
+      serverLogs.info('auth.session_revoked');
     }
   }
 
@@ -189,6 +189,6 @@ export class IdentityService {
       await tx.passwordResetToken.updateMany({ where: { userId: observed.userId, consumedAt: null }, data: { consumedAt: now } });
       await tx.session.updateMany({ where: { userId: observed.userId, revokedAt: null }, data: { revokedAt: now } });
     });
-    this.logger.log('password_reset_sessions_revoked');
+    serverLogs.info('auth.password_reset_sessions_revoked');
   }
 }

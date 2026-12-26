@@ -10,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-La aplicación queda disponible en `http://localhost:3000`. En desarrollo `API_INTERNAL_URL` puede configurarse sólo en servidor y por defecto apunta a `http://localhost:3001`; el navegador consume same-origin `/api` mediante rewrite de Next.js.
+La aplicación queda disponible en `http://localhost:3000`. En desarrollo Next.js descubre el puerto de Nest en cada solicitud a `/api`. Para usar un destino fijo, configurá `API_INTERNAL_URL` en el servidor. En producción es obligatorio.
 
 Las llamadas HTTP del navegador deben utilizar `src/lib/api/api-client.ts` y `baseURL=/api`. Los helpers server-only pueden llamar a `API_INTERNAL_URL` reenviando exclusivamente la cookie de sesión necesaria. No colocar URLs de API directamente en componentes ni usar un origen browser cross-site.
 

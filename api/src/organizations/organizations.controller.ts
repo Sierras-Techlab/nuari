@@ -8,7 +8,7 @@ import type { AuthRequest } from '../common/request.js';
 import { Public } from '../identity/public.decorator.js';
 import { ActiveOrganizationDto } from '../identity/identity.dto.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
-import { CreateInvitationDto, CreateOrganizationDto, UpdateMemberRoleDto, UpdateOrganizationDto } from './organizations.dto.js';
+import { CreateInvitationDto, CreateOrganizationDto, PublicOrganizationParams, UpdateMemberRoleDto, UpdateOrganizationDto } from './organizations.dto.js';
 import { membershipDto, organizationDto, OrganizationsService } from './organizations.service.js';
 import { BusinessAccessGuard, PermissionGuard, RequirePermission, TenantGuard, type TenantRequest } from './tenant.guard.js';
 
@@ -21,6 +21,19 @@ export class AccessContextController {
   @Post('active-organization') @HttpCode(200)
   select(@Body() input: ActiveOrganizationDto, @Req() request: AuthRequest) { return this.organizations.snapshot(request.principal!, input.organizationId); }
 }
+@Controller('public/organizations')
+export class PublicOrganizationsController {
+  constructor(private readonly organizations: OrganizationsService, private readonly rate: RateLimiter) {}
+
+  @Get(':slug')
+  @Public()
+  async page(@Param() { slug }: PublicOrganizationParams, @Res({ passthrough: true }) response: Response) {
+    await this.rate.consume('public-organization', slug, 600, 60_000);
+    response.setHeader('Cache-Control', 'no-store');
+    return this.organizations.publicPage(slug);
+  }
+}
+
 @Controller('organizations')
 export class OrganizationsController {
   constructor(private readonly organizations: OrganizationsService, private readonly subscriptions: SubscriptionsService, private readonly rate: RateLimiter, private readonly clock: Clock) {}

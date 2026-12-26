@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthForm } from "./auth-form";
@@ -105,6 +106,17 @@ describe("AuthForm", () => {
     mocks.register.mockRejectedValue(new ApiError(400, "VALIDATION_ERROR", "Revisá los campos", { email: ["Email inválido"], password: ["Contraseña inválida"] }));
     render(<AuthForm mode="register" />); fillValidRegistration(); fireEvent.click(screen.getByRole("button", { name: "Crear mi cuenta" }));
     await screen.findByText("Email inválido"); expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true"); expect(screen.getByLabelText("Email").getAttribute("aria-describedby")).toBe("register-email-error"); expect(screen.getByLabelText("Contraseña").getAttribute("aria-describedby")).toBe("register-password-error");
+  });
+
+  it("shows a readable message when registration cannot be verified", async () => {
+    mocks.register.mockRejectedValue(new AxiosError("Request failed with status code 403", "ERR_BAD_REQUEST", undefined, undefined, {
+      status: 403, statusText: "Forbidden", headers: {}, config: { headers: new AxiosHeaders() },
+      data: { code: "CSRF_INVALID", message: "La solicitud no pudo verificarse." },
+    }));
+    render(<AuthForm mode="register" />); fillValidRegistration(); fireEvent.click(screen.getByRole("button", { name: "Crear mi cuenta" }));
+    expect((await screen.findByRole("status")).textContent).toBe("No pudimos verificar la solicitud. Recargá la página e intentá nuevamente.");
+    expect(screen.queryByText(/Request failed with status code/)).toBeNull();
+    expect(mocks.login).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addLocalDays, businessToday, localDateLabel } from "./public-booking-date";
 
@@ -37,7 +38,7 @@ const newSlot = {
 
 describe("PublicBookingManagementScreen", () => {
   beforeEach(() => {
-    window.history.replaceState(null, "", `/reservar/estudio/gestionar#${token}`);
+    window.history.replaceState(null, "", `/estudio/gestionar#${token}`);
     api.catalog.mockResolvedValue({ organization: { id: "org-1", name: "Estudio Nuari", timezone: timeZone, currency: "ARS" }, timeZone, policy: { slotStepMinutes: 15, minNoticeMinutes: 60, maxAdvanceDays: 45, cancelNoticeMinutes: 60 }, services: [] });
     api.staff.mockResolvedValue({ items: [{ id: "staff-1", name: "Sofía Romano" }, { id: "staff-2", name: "Lucía Costa" }], pageInfo: { hasMore: false, nextOffset: null } });
     api.resolve.mockResolvedValue(appointment);
@@ -50,7 +51,7 @@ describe("PublicBookingManagementScreen", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); window.history.replaceState(null, "", "/"); });
 
   it("cleans the private fragment before resolving and rebooks using live availability and assignment only", async () => {
-    render(<PublicBookingManagementScreen slug="estudio" />);
+    render(<StrictMode><PublicBookingManagementScreen slug="estudio" /></StrictMode>);
     expect(await screen.findByText("Consulta inicial")).toBeTruthy();
     await waitFor(() => expect(api.resolve).toHaveBeenCalledWith("estudio", token, expect.any(AbortSignal)));
     expect(window.location.hash).toBe("");
@@ -113,7 +114,7 @@ describe("PublicBookingManagementScreen", () => {
   });
 
   it("shows an invalid-link state without sending an empty token to the API", async () => {
-    window.history.replaceState(null, "", "/reservar/estudio/gestionar");
+    window.history.replaceState(null, "", "/estudio/gestionar");
     render(<PublicBookingManagementScreen slug="estudio" />);
     expect(await screen.findByText("Enlace no válido")).toBeTruthy();
     expect(api.resolve).not.toHaveBeenCalled();

@@ -1,14 +1,25 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsEnum, IsNotIn, IsOptional, IsString, Length, Matches, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsNotIn, IsObject, IsOptional, IsString, Length, Matches, ValidateIf } from 'class-validator';
 import { BusinessType, OrganizationRole, PlanCode } from '../generated/prisma/client.js';
 
+
+const reservedSlugs = [
+  'api', 'app', 'login', 'register', 'onboarding', 'admin', 'www', 'support', 'nuari',
+  'forgot-password', 'reset-password', 'verify-email', 'invitacion', 'reservar',
+];
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export class PublicOrganizationParams {
+  @IsString() @Length(3, 63) @Matches(slugPattern)
+  slug: string;
+}
 
 export class CreateOrganizationDto {
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
   @IsString() @Length(1, 100)
   name: string;
-  @IsString() @Length(3, 63) @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  @IsNotIn(['api', 'app', 'login', 'register', 'onboarding', 'admin', 'www', 'support', 'nuari'])
+  @IsString() @Length(3, 63) @Matches(slugPattern)
+  @IsNotIn(reservedSlugs)
   slug: string;
   @IsEnum(BusinessType)
   businessType: BusinessType;
@@ -50,6 +61,11 @@ export const REGIONAL_CONFIG = {
 export type SupportedCountry = keyof typeof REGIONAL_CONFIG;
 
 export class UpdateOrganizationDto {
+  @IsOptional() @IsObject()
+  publicFields?: { description: boolean; phone: boolean; email: boolean; website: boolean; location: boolean; hours?: boolean };
+
+  @IsOptional() @IsObject()
+  publicAppearance?: { primaryColor: string; accentColor: string; background: 'solid' | 'gradient' | 'image'; cover: 'generated' | 'botanical' | 'architecture' | 'coast'; coverX: number; coverY: number };
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   confirmCurrencyChange?: boolean;
@@ -61,8 +77,8 @@ export class UpdateOrganizationDto {
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
-  @IsString() @Length(3, 63) @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  @IsNotIn(['api', 'app', 'login', 'register', 'onboarding', 'admin', 'www', 'support', 'nuari'])
+  @IsString() @Length(3, 63) @Matches(slugPattern)
+  @IsNotIn(reservedSlugs)
   slug?: string;
 
   @IsOptional()

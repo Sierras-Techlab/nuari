@@ -1,9 +1,9 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { EmailSender, type EmailMessage } from './email-sender.js';
+import { safeErrorFields, serverLogs } from '../common/logging/structured-logger.js';
 
 @Injectable()
 export class EmailDispatcher implements OnModuleDestroy {
-  private readonly logger = new Logger(EmailDispatcher.name);
   private readonly queue: Array<{ message: EmailMessage; resolve: (delivered: boolean) => void }> = [];
   private readonly pending = new Set<Promise<void>>();
   private closing = false;
@@ -12,7 +12,7 @@ export class EmailDispatcher implements OnModuleDestroy {
 
   enqueue(message: EmailMessage): Promise<boolean> {
     if (this.closing || this.queue.length + this.pending.size >= 100) {
-      this.logger.warn('email_dispatch_saturated');
+      serverLogs.warning('email.dispatch_saturated');
       return Promise.resolve(false);
     }
     const delivery = new Promise<boolean>(resolve => this.queue.push({ message, resolve }));
@@ -26,9 +26,9 @@ export class EmailDispatcher implements OnModuleDestroy {
       if (!item) break;
       const delivery = Promise.resolve().then(() => this.sender.send(item.message)).then(() => {
         item.resolve(true);
-      }).catch(() => {
+      }).catch((error: unknown) => {
         item.resolve(false);
-        this.logger.warn('email_delivery_failed');
+        serverLogs.warning('email.delivery_failed', safeErrorFields(error));
       }).finally(() => { this.pending.delete(delivery); this.pump(); });
       this.pending.add(delivery);
     }
@@ -47,7 +47,7 @@ export class EmailDispatcher implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.closing = true;
     await this.drain();
-    if (this.pending.size || this.queue.length) this.logger.warn('email_shutdown_timeout');
+    if (this.pending.size || this.queue.length) serverLogs.warning('email.shutdown_timeout');
     this.queue.length = 0;
   }
 }

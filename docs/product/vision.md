@@ -12,7 +12,7 @@ Nuari será un SaaS por suscripción que centralice la operación diaria de esto
 
 Nuari no se define únicamente como turnero ni como ecommerce. Su núcleo es una plataforma de gestión que puede combinar servicios y comercio.
 
-La primera interfaz de servicios se presenta como módulo **Turnero**: agenda, turnos y catálogo de servicios. La identidad visual del módulo es genérica para negocios con citas. Clientes, Servicios y Profesionales tienen persistencia API; Equipo administra accesos reales. Agenda y Caja conservan demostraciones locales. Clientes, caja y acceso de usuarios pertenecen al núcleo compartido, aunque el Turnero los utilice. Una eventual solución de hotelería o reservas por recursos tendría un flujo y calendario propios; todavía no forma parte del MVP aprobado.
+La interfaz de servicios se presenta como módulo **Turnero**, con Agenda, Servicios y Profesionales. Estas pantallas y Clientes usan persistencia API. Equipo administra accesos reales y Caja conserva una demostración local. La organización activa determina la navegación por rubro. Hotelería administra hoteles, tipos y habitaciones físicas; reservas y estadías siguen pendientes conforme a TASK-20. Comercio utiliza las secciones comunes disponibles; productos, pedidos e inventario siguen pendientes. Clientes, Caja y acceso de usuarios pertenecen al núcleo compartido.
 
 ## Usuarios objetivo iniciales
 

@@ -8,65 +8,37 @@ import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
 import { UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { Wallet } from "@phosphor-icons/react/dist/csr/Wallet";
 import { Gear } from "@phosphor-icons/react/dist/csr/Gear";
+import { Bed } from "@phosphor-icons/react/dist/csr/Bed";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
+import { sectionsFor, workspaceSections } from "@/features/business-experience";
+import type { BusinessType, OrganizationRole } from "@/lib/api/contracts";
 
-export const appNavigation = [
-  { href: "/app", label: "Inicio", icon: House, group: "Turnero" },
-  {
-    href: "/app/agenda",
-    label: "Agenda",
-    icon: CalendarDots,
-    group: "Turnero",
-  },
-  {
-    href: "/app/servicios",
-    label: "Servicios",
-    icon: SquaresFour,
-    group: "Turnero",
-  },
-  {
-    href: "/app/profesionales",
-    label: "Profesionales",
-    icon: UserCircle,
-    group: "Turnero",
-  },
-  {
-    href: "/app/clientes",
-    label: "Clientes",
-    icon: AddressBook,
-    group: "Gestión",
-  },
-  { href: "/app/caja", label: "Caja", icon: Wallet, group: "Gestión" },
-  { href: "/app/equipo", label: "Equipo", icon: UsersThree, group: "Gestión" },
-  {
-    href: "/app/configuracion",
-    label: "Configuración",
-    icon: Gear,
-    group: "Gestión",
-  },
-] as const;
+export const sectionIcons = { home: House, agenda: CalendarDots, services: SquaresFour, staff: UserCircle, reservations: Bed, clients: AddressBook, cash: Wallet, team: UsersThree, settings: Gear };
 
-export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
+export function AppNavigation({ businessType = "SERVICES", role, onNavigate }: { businessType?: BusinessType; role?: OrganizationRole; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { operation, common } = sectionsFor(businessType, role);
+  const items = ["home" as const, ...operation, ...common];
 
   return (
     <nav aria-label="Navegación de la aplicación" className="space-y-1.5">
-      {appNavigation.map((item, index) => {
-        const Icon = item.icon;
+      {items.map((key, index) => {
+        const item = workspaceSections[key];
+        const Icon = sectionIcons[key];
         const active = pathname === item.href;
         return (
           <div key={item.href}>
-            {index === 0 || appNavigation[index - 1].group !== item.group ? (
+            {index === 0 || index === 1 && operation.length > 0 || index === operation.length + 1 ? (
               <p
                 className={cn(
                   "px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#829594]",
                   index > 0 && "pt-6",
                 )}
               >
-                {item.group}
+                {index === 0 ? "Espacio de trabajo" : index === operation.length + 1 ? "Gestión" : "Operación"}
               </p>
             ) : null}
             <Link

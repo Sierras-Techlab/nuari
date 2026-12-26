@@ -9,6 +9,7 @@ import { ApiError, toApiError } from "@/lib/api/errors";
 import { AppShell } from "@/components/layout/app-shell";
 import { WorkspaceProvider } from "@/features/workspace/workspace-provider";
 import { SubscriptionPanel } from "./subscription-panel";
+import { isBusinessRouteAllowed } from "@/features/business-experience";
 
 type AccessContextValue = {
   snapshot: AccessSnapshot | null;
@@ -34,6 +35,7 @@ export function AccessProvider({ initialSnapshot, children }: { initialSnapshot:
   const pending = useRef<AbortController | null>(null);
   const transitioning = useRef(false);
   const live = useRef(false);
+  const previousPath = useRef(pathname);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const publish = useCallback((next: AccessSnapshot | null) => { latest.current = next; setSnapshot(next); }, []);
   const routeSnapshot = useCallback((next: AccessSnapshot) => {
@@ -64,12 +66,15 @@ export function AccessProvider({ initialSnapshot, children }: { initialSnapshot:
   useEffect(() => {
     const sequence = generation;
     const revalidate = () => { if (document.visibilityState === "visible") void refresh(); };
-    revalidate();
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname;
+      revalidate();
+    }
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", revalidate);
     const timer = window.setInterval(revalidate, 60_000);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); pending.current?.abort(); sequence.current++; };
-  }, [refresh]);
+  }, [refresh, pathname]);
   useEffect(() => {
     const deadline = snapshot?.access?.validUntil;
     if (!deadline || !snapshot?.access?.businessAllowed) return;
@@ -132,7 +137,15 @@ export function AccessProvider({ initialSnapshot, children }: { initialSnapshot:
 }
 export function PrivateWorkspace({ children }: { children: ReactNode }) {
   const { snapshot, error, refresh } = useAccess();
+  const pathname = usePathname();
+  const router = useRouter();
+  const organization = snapshot?.memberships.find((member) => member.organization.id === snapshot.activeOrganizationId)?.organization;
+  const routeAllowed = !!organization && isBusinessRouteAllowed(organization.businessType, pathname);
+  useEffect(() => {
+    if (organization && !routeAllowed) router.replace("/app");
+  }, [organization, routeAllowed, router]);
   if (!snapshot) return <div className="min-h-screen bg-[#F8FAF9] p-8"><section role="status" className="rounded-2xl border border-[#E4E9E7] bg-white p-6"><p>{error ?? "Comprobando tu acceso…"}</p>{error ? <button type="button" className="mt-4 text-sm font-bold" onClick={() => void refresh()}>Reintentar</button> : null}</section></div>;
+  if (!routeAllowed && organization && snapshot.access?.businessAllowed) return null;
   const key = `${snapshot.user.id}:${snapshot.activeOrganizationId}`;
   return <AppShell>{snapshot.access?.businessAllowed && snapshot.activeOrganizationId ? <WorkspaceProvider key={key}>{children}</WorkspaceProvider> : <SubscriptionPanel key={key} />}</AppShell>;
 }

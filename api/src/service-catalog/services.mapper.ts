@@ -25,6 +25,7 @@ export function serviceDto(service: Service) {
     currency: service.currency,
     categoryId: service.categoryId,
     active: service.active,
+    publicBookable: service.publicBookable,
     sortOrder: service.sortOrder,
     staffSelectionMode: service.staffSelectionMode,
     modality: service.modality,

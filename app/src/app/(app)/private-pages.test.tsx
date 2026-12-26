@@ -9,6 +9,7 @@ import ProfessionalsPage from "./app/profesionales/page";
 import CashPage from "./app/caja/page";
 import TeamPage from "./app/equipo/page";
 import SettingsPage from "./app/configuracion/page";
+import ReservationsPage from "./app/reservas/page";
 import LegacyMembersPage from "./app/configuracion/miembros/page";
 const { guardPage } = vi.hoisted(() => ({ guardPage: vi.fn() }));
 vi.mock("@/lib/auth/server", () => ({ guardPage }));
@@ -31,5 +32,23 @@ describe("private page entrypoints (not just layout)", () => {
     guardPage.mockResolvedValueOnce(accessFixture());
     await expect(LegacyMembersPage()).rejects.toThrow("NEXT_REDIRECT:/app/equipo");
     expect(guardPage).toHaveBeenLastCalledWith("business");
+  });
+  it("redirects a direct URL belonging to another business type", async () => {
+    const snapshot = accessFixture();
+    snapshot.memberships[0]!.organization.businessType = "HOSPITALITY";
+    guardPage.mockResolvedValueOnce(snapshot);
+    await expect(AgendaPage()).rejects.toThrow("NEXT_REDIRECT:/app");
+    guardPage.mockResolvedValueOnce(snapshot);
+    expect((await ReservationsPage()).type).not.toBe(AccessError);
+    snapshot.memberships[0]!.organization.businessType = "COMMERCE";
+    guardPage.mockResolvedValueOnce(snapshot);
+    await expect(ReservationsPage()).rejects.toThrow("NEXT_REDIRECT:/app");
+  });
+  it("does not open hotel configuration for an employee", async () => {
+    const snapshot = accessFixture();
+    snapshot.memberships[0]!.organization.businessType = "HOSPITALITY";
+    snapshot.memberships[0]!.role = "EMPLOYEE";
+    guardPage.mockResolvedValueOnce(snapshot);
+    await expect(ReservationsPage()).rejects.toThrow("NEXT_REDIRECT:/app");
   });
 });

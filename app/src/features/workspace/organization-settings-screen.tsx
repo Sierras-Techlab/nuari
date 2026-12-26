@@ -12,13 +12,16 @@ import { SlidersHorizontal } from "@phosphor-icons/react/dist/csr/SlidersHorizon
 import { Warning } from "@phosphor-icons/react/dist/csr/Warning";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent } from "react";
+import type { CSSProperties, ChangeEvent } from "react";
 import Link from "next/link";
 import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
+import type { PublicBusinessDTO, PublicFields } from "@/lib/api/contracts";
 
 import { useAccess } from "@/features/access/access-provider";
+import { isValidSlug, publicBusinessPath } from "@/features/onboarding/slug";
 import { getOrganization, updateOrganization } from "@/lib/api/browser";
 import { toApiError } from "@/lib/api/errors";
+import { BusinessHoursSettings } from "@/features/appointments/business-hours-settings";
 import styles from "./organization-settings.module.css";
 
 
@@ -37,6 +40,8 @@ type OrganizationSettingsData = {
   currency: string;
   slug: string;
   logoUrl?: string;
+  publicFields: PublicFields;
+  publicAppearance: PublicBusinessDTO["appearance"];
 };
 
 type RegionalConfig = {
@@ -171,6 +176,8 @@ export function OrganizationSettingsScreen() {
       logoUrl: `https://ui-avatars.com/api/?name=${encodeURIComponent(
         orgName
       )}&background=182026&color=fff&size=150`,
+      publicFields: { description: false, phone: false, email: false, website: false, location: false, hours: false },
+      publicAppearance: { primaryColor: "#365E59", accentColor: "#365E59", background: "solid", cover: "generated", coverX: 50, coverY: 50 },
     };
   }, [activeOrg]);
 
@@ -217,6 +224,8 @@ export function OrganizationSettingsScreen() {
           logoUrl: organization.logoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(
             organization.name || "Nuari"
           )}&background=182026&color=fff&size=150`,
+          publicFields: organization.publicFields ?? { description: false, phone: false, email: false, website: false, location: false, hours: false },
+          publicAppearance: organization.publicAppearance ?? { primaryColor: "#365E59", accentColor: "#365E59", background: "solid", cover: "generated", coverX: 50, coverY: 50 },
         };
         setInitialData(loaded);
         setFormData(loaded);
@@ -294,6 +303,10 @@ export function OrganizationSettingsScreen() {
 
   function handleSaveClick() {
     if (isSaving || isLoading) return;
+    if (slugChanged && !isValidSlug(formData.slug)) {
+      setFieldErrors((prev) => ({ ...prev, slug: ["Usá entre 3 y 63 letras minúsculas, números y guiones entre palabras. Evitá los nombres reservados."] }));
+      return;
+    }
     if (slugChanged || currencyChanged) {
       setShowModal(true);
     } else {
@@ -352,6 +365,8 @@ export function OrganizationSettingsScreen() {
       if (formData.address !== initialData.address) {
         payload.address = formData.address;
       }
+      if (JSON.stringify(formData.publicFields) !== JSON.stringify(initialData.publicFields)) payload.publicFields = formData.publicFields;
+      if (JSON.stringify(formData.publicAppearance) !== JSON.stringify(initialData.publicAppearance)) payload.publicAppearance = formData.publicAppearance;
 
       const { organization } = await updateOrganization(snapshot.activeOrganizationId, payload);
 
@@ -370,6 +385,8 @@ export function OrganizationSettingsScreen() {
         currency: organization.currency,
         slug: organization.slug,
         logoUrl: formData.logoUrl,
+        publicFields: organization.publicFields ?? formData.publicFields,
+        publicAppearance: organization.publicAppearance ?? formData.publicAppearance,
       };
       setInitialData(updated);
       setFormData(updated);
@@ -479,7 +496,7 @@ export function OrganizationSettingsScreen() {
                   {activeOrg?.businessType === "COMMERCE"
                     ? "Comercio"
                     : activeOrg?.businessType === "HOSPITALITY"
-                    ? "Gastronomía"
+                    ? "Hotelería y turismo"
                     : "Servicios"}
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -487,12 +504,10 @@ export function OrganizationSettingsScreen() {
                   <span>{formData.city || "Ciudad"}</span>,{" "}
                   <span>{formData.state || "Provincia"}</span>
                 </span>
-                <span className="ml-auto hidden text-xs text-[#667078]/70 sm:flex">
-                  nuari.app/
-                  <span className="font-bold text-[#182026]">
-                    {formData.slug || "slug"}
-                  </span>
-                </span>
+                <Link href={publicBusinessPath(initialData.slug)} target="_blank" rel="noreferrer"
+                  className="ml-auto break-all text-xs font-bold text-[#182026] underline">
+                  nuari.app{publicBusinessPath(initialData.slug)}
+                </Link>
               </div>
             </div>
           </div>
@@ -919,6 +934,26 @@ export function OrganizationSettingsScreen() {
           </div>
         </section>
       </div>
+
+      {snapshot?.activeOrganizationId && <BusinessHoursSettings organizationId={snapshot.activeOrganizationId} editable={currentMembership?.role === "OWNER" || currentMembership?.role === "ADMIN"} />}
+
+      <section className="mt-10 rounded-[24px] border border-[#E4E9E7] bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><h2 className="text-xl font-extrabold text-[#182026]">Página pública</h2><p className="mt-1 text-sm text-[#667078]">Elegí qué información pueden ver y ajustá su identidad visual.</p></div>
+          <Link href={publicBusinessPath(initialData.slug)} target="_blank" rel="noreferrer" className="rounded-xl border border-[#E4E9E7] px-4 py-2 text-sm font-bold text-[#365E59]">Ver página pública ↗</Link>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {([{key:"description",label:"Descripción"},{key:"phone",label:"Teléfono"},{key:"email",label:"Correo"},{key:"website",label:"Sitio web"},{key:"location",label:"Ubicación"},{key:"hours",label:"Horario de atención"}] as const).map(({key,label}) => <label key={key} className="flex items-center gap-3 rounded-xl border border-[#E4E9E7] p-3 text-sm font-semibold"><input type="checkbox" disabled={!isOwner} checked={formData.publicFields[key] ?? false} onChange={(event) => setFormData((prev) => ({...prev, publicFields:{...prev.publicFields,[key]:event.target.checked}}))} className="size-4 accent-[#365E59]"/>{label}{!isOwner && <span className="ml-auto text-xs font-normal text-[#667078]">Lo administra OWNER</span>}</label>)}
+        </div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Color principal <input type="color" disabled={!isOwner} value={formData.publicAppearance.primaryColor} onChange={(e)=>setFormData((prev)=>({...prev,publicAppearance:{...prev.publicAppearance,primaryColor:e.target.value}}))} className="ml-3 h-9 w-12 align-middle"/></label>
+          <label className="text-sm font-semibold">Color de acento <input type="color" disabled={!isOwner} value={formData.publicAppearance.accentColor} onChange={(e)=>setFormData((prev)=>({...prev,publicAppearance:{...prev.publicAppearance,accentColor:e.target.value}}))} className="ml-3 h-9 w-12 align-middle"/></label>
+          <label className="text-sm font-semibold">Fondo<select disabled={!isOwner} value={formData.publicAppearance.background} onChange={(e)=>setFormData((prev)=>({...prev,publicAppearance:{...prev.publicAppearance,background:e.target.value as typeof prev.publicAppearance.background}}))} className="mt-1 block rounded-xl border border-[#E4E9E7] p-2"><option value="solid">Sólido</option><option value="gradient">Degradado suave</option><option value="image">Imagen prediseñada</option></select></label>
+          <label className="text-sm font-semibold">Portada<select disabled={!isOwner} value={formData.publicAppearance.cover} onChange={(e)=>setFormData((prev)=>({...prev,publicAppearance:{...prev.publicAppearance,cover:e.target.value as typeof prev.publicAppearance.cover}}))} className="mt-1 block rounded-xl border border-[#E4E9E7] p-2"><option value="generated">Generada con mis colores</option><option value="botanical">Botánica</option><option value="architecture">Arquitectura</option><option value="coast">Costa</option></select></label>
+          <label className="text-sm font-semibold sm:col-span-2">Recorte móvil: {formData.publicAppearance.coverY}%<input type="range" min="0" max="100" disabled={!isOwner} value={formData.publicAppearance.coverY} onChange={(e)=>setFormData((prev)=>({...prev,publicAppearance:{...prev.publicAppearance,coverY:Number(e.target.value)}}))} className="mt-2 block w-full accent-[#365E59]"/></label>
+        </div>
+        <div className="mt-6 overflow-hidden rounded-2xl border border-[#E4E9E7] bg-[#F8FAF9]" style={{borderTopColor:formData.publicAppearance.primaryColor}}><p className="px-4 pt-4 text-xs font-bold uppercase tracking-wide text-[#667078]">Vista previa</p><div className="mx-4 mt-3 h-16 rounded-xl" style={{background:formData.publicAppearance.cover === "generated" ? `radial-gradient(circle at 20% 25%, ${formData.publicAppearance.accentColor}, transparent 50%),linear-gradient(120deg,${formData.publicAppearance.primaryColor},#203B37)` : `linear-gradient(120deg,${formData.publicAppearance.primaryColor},${formData.publicAppearance.accentColor})`,backgroundPosition:`center ${formData.publicAppearance.coverY}%`}}/><div className="p-4"><p className="text-xl font-extrabold">{formData.name}</p><p className="text-sm text-[#667078]">{activeOrg?.businessType === "COMMERCE" ? "Comercio" : activeOrg?.businessType === "HOSPITALITY" ? "Alojamiento" : "Servicios"}</p>{formData.publicFields.description && formData.description && <p className="mt-2 text-sm">{formData.description}</p>}<div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[var(--public-primary)]" style={{"--public-primary":formData.publicAppearance.primaryColor} as CSSProperties}>{formData.publicFields.phone && formData.phone && <span className="rounded-full border border-[#E4E9E7] bg-white px-3 py-2">Llamar</span>}{formData.publicFields.email && formData.email && <span className="rounded-full border border-[#E4E9E7] bg-white px-3 py-2">Enviar correo</span>}{formData.publicFields.website && formData.website && <span className="rounded-full border border-[#E4E9E7] bg-white px-3 py-2">Visitar sitio</span>}{formData.publicFields.location && (formData.address || formData.city || formData.state) && <span className="rounded-full border border-[#E4E9E7] bg-white px-3 py-2">Cómo llegar</span>}</div></div></div>
+      </section>
 
       {/* Floating Action Bar (Barra flotante de cambios sin guardar) */}
       <div

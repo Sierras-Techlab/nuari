@@ -120,4 +120,25 @@ describe('boundary DTOs', () => {
     expect(transformed.currency).toBeUndefined();
     expect(transformed.logoUrl).toBeUndefined();
   });
+
+  it('accepts public page visibility and appearance through the global ValidationPipe', async () => {
+    const { ValidationPipe } = await import('@nestjs/common');
+    const { UpdateOrganizationDto } = await import('../organizations/organizations.dto.js');
+    const pipe = new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      forbidUnknownValues: false,
+      transformOptions: { enableImplicitConversion: false },
+      validationError: { target: false, value: false },
+    });
+    const payload = {
+      publicFields: { description: true, phone: false, email: true, website: false, location: true },
+      publicAppearance: { primaryColor: '#365E59', accentColor: '#365E59', background: 'gradient', cover: 'botanical', coverX: 25, coverY: 65 },
+    };
+    const transformed = await pipe.transform(payload, { type: 'body', metatype: UpdateOrganizationDto });
+    expect(transformed).toBeInstanceOf(UpdateOrganizationDto);
+    expect(transformed.publicFields).toEqual(payload.publicFields);
+    expect(transformed.publicAppearance).toEqual(payload.publicAppearance);
+  });
 });

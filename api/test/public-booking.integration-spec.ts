@@ -50,6 +50,10 @@ describe('public booking against isolated PostgreSQL', () => {
   it('creates a separate guest and hashed revocable link, replays idempotently, and cancels after unpublishing', async () => {
     const { owner, organization, service } = await fixture(h);
     const api = anonymous(h);
+    const page = await api.get('/public/organizations/' + organization.slug);
+    expect(page.status).toBe(200);
+    expect(page.body).toEqual({ name: organization.name, businessType: 'SERVICES', bookingAvailable: true });
+    expect((await api.get('/public/organizations/' + randomUUID())).status).toBe(404);
     const catalog = await api.get(`/public/booking/${organization.slug}/catalog`);
     expect(catalog.status, JSON.stringify(catalog.body)).toBe(200);
     expect(catalog.body.services).toHaveLength(1);
@@ -91,6 +95,7 @@ describe('public booking against isolated PostgreSQL', () => {
 
     await h.db.schedulingSettings.update({ where: { organizationId: organization.id }, data: { publicBookingEnabled: false } });
     const unavailable = await api.get(`/public/booking/${organization.slug}/catalog`);
+    expect((await api.get('/public/organizations/' + organization.slug)).body.bookingAvailable).toBe(false);
     expect(unavailable.status).toBe(404);
     expect(unavailable.body.code).toBe('BOOKING_NOT_AVAILABLE');
     const cancelled = await api.post(`/public/booking/${organization.slug}/manage/${created.body.id}/cancel`)

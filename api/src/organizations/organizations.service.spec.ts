@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OrganizationsService, onboardingRequestHash } from './organizations.service.js';
-import type { CreateOrganizationDto } from './organizations.dto.js';
+import { validate } from 'class-validator';
+import { CreateOrganizationDto, UpdateOrganizationDto } from './organizations.dto.js';
 
 const now = new Date('2026-10-12T12:00:00.000Z');
 const org = {
@@ -20,6 +21,8 @@ const org = {
   timezone: 'America/Argentina/Buenos_Aires',
   currency: 'ARS',
   logoUrl: null,
+  publicFields: { description: false, phone: false, email: false, website: false, location: false },
+  publicAppearance: { primaryColor: '#365E59', accentColor: '#365E59', background: 'solid', cover: 'generated', coverX: 50, coverY: 50 } as const,
   createdAt: now,
   updatedAt: now,
 };
@@ -51,11 +54,13 @@ function setup(overrides: { existing?: object | null; members?: object[]; grant?
     onboardingSubmission: { findUnique: vi.fn().mockResolvedValue(overrides.existing ?? null), create: vi.fn().mockResolvedValue({}) },
     organization: { create: vi.fn().mockResolvedValue(org), findUnique: vi.fn().mockResolvedValue(org), update: vi.fn().mockResolvedValue(org) },
     service: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    roomType: { findFirst: vi.fn().mockResolvedValue(null) },
     schedulingSettings: { create: vi.fn().mockResolvedValue({}) },
     bookingCalendar: { create: vi.fn().mockResolvedValue({}) },
     organizationAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const db = {
+    organization: { findUnique: vi.fn() },
     $transaction: vi.fn((callback: (context: typeof tx) => unknown) => callback(tx)),
     organizationMember: tx.organizationMember,
     organizationInvitation: tx.organizationInvitation,
@@ -71,6 +76,107 @@ function setup(overrides: { existing?: object | null; members?: object[]; grant?
   return { service: new OrganizationsService(db as never, identity as never, subscriptions as never, clock as never, emails as never, schedulingRead as never), tx, db, identity, subscriptions, clock, emails, schedulingRead };
 }
 
+
+describe('Public organization page', () => {
+  it.each(['SERVICES', 'COMMERCE', 'HOSPITALITY'] as const)('returns only public fields for %s', async (businessType) => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValue({
+      ...org, businessType, email: 'private@example.test',
+      schedulingSettings: { publicBookingEnabled: true },
+      subscription: { status: 'ACTIVE', paidThrough: new Date('2027-01-01') },
+    });
+    expect(await service.publicPage(org.slug)).toMatchObject({ name: org.name, businessType, slug: org.slug, bookingAvailable: businessType === 'SERVICES', appearance: org.publicAppearance });
+    expect(db.organization.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { slug: org.slug } }));
+  });
+
+  it('keeps the business page available when booking is disabled or expired', async () => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValueOnce({ ...org, schedulingSettings: null })
+      .mockResolvedValueOnce({ ...org, schedulingSettings: { publicBookingEnabled: true }, subscription: { status: 'ACTIVE', paidThrough: now } });
+    expect(await service.publicPage(org.slug)).toMatchObject({ name: org.name, businessType: 'SERVICES', bookingAvailable: false });
+    expect(await service.publicPage(org.slug)).toMatchObject({ name: org.name, businessType: 'SERVICES', bookingAvailable: false });
+  });
+
+  it('returns 404 for an unknown slug', async () => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValue(null);
+    await expect(service.publicPage('inexistente')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('omits every optional value until it is explicitly published', async () => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValue({ ...org, description: 'privada', phone: '111', email: 'x@example.test', website: 'https://example.test', address: 'Calle 1', publicFields: org.publicFields });
+    const page = await service.publicPage(org.slug);
+    expect(page).not.toHaveProperty('description');
+    expect(page).not.toHaveProperty('phone');
+    expect(page).not.toHaveProperty('email');
+    expect(page).not.toHaveProperty('website');
+    expect(page).not.toHaveProperty('location');
+  });
+
+  it('returns only explicitly published optional values', async () => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValue({ ...org, description: 'Estudio creativo', phone: '111', email: 'x@example.test', website: 'https://example.test', address: 'Calle 1', city: 'Córdoba', publicFields: { ...org.publicFields, description: true, location: true } });
+    expect(await service.publicPage(org.slug)).toMatchObject({ description: 'Estudio creativo', location: { address: 'Calle 1', city: 'Córdoba' } });
+    expect(await service.publicPage(org.slug)).not.toHaveProperty('phone');
+    expect(await service.publicPage(org.slug)).not.toHaveProperty('email');
+    expect(await service.publicPage(org.slug)).not.toHaveProperty('website');
+  });
+
+  it('publishes only the BUSINESS calendar when hours are explicitly enabled', async () => {
+    const { service, db } = setup();
+    const date = new Date('2027-01-02T00:00:00.000Z');
+    db.organization.findUnique.mockResolvedValue({
+      ...org,
+      publicFields: { ...org.publicFields, hours: true },
+      bookingCalendars: [{
+        weeklyWindows: [{ weekday: 1, startMinute: 540, endMinute: 1020 }],
+        dayOverrides: [{ localDate: date, windows: [] }],
+      }],
+      schedulingSettings: null,
+    });
+    expect(await service.publicPage(org.slug)).toMatchObject({
+      hours: { timeZone: org.timezone, weekly: [{ weekday: 1, startMinute: 540, endMinute: 1020 }], exceptions: [{ date: '2027-01-02', windows: [] }] },
+    });
+  });
+
+  it('omits business hours unless they are explicitly enabled', async () => {
+    const { service, db } = setup();
+    db.organization.findUnique.mockResolvedValue({ ...org, bookingCalendars: [{ weeklyWindows: [], dayOverrides: [] }] });
+    expect(await service.publicPage(org.slug)).not.toHaveProperty('hours');
+  });
+
+  it('lets only OWNER update publication and appearance and validates their values', async () => {
+    const { service, tx } = setup();
+    const fields = { ...org.publicFields, description: true };
+    await expect(service.updateSettings({ ...member, role: 'ADMIN' }, 'user-id', { publicFields: fields })).rejects.toMatchObject({ status: 403 });
+    await expect(service.updateSettings(member, 'user-id', { publicAppearance: { ...org.publicAppearance, primaryColor: 'red' } })).rejects.toMatchObject({ status: 400 });
+    await service.updateSettings(member, 'user-id', { publicFields: fields });
+    expect(tx.organization.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ publicFields: fields }) }));
+  });
+
+  it('accepts the optional hours publication flag while keeping older five-field settings valid', async () => {
+    const { service, tx } = setup();
+    const fields = { ...org.publicFields, hours: true };
+    await service.updateSettings(member, 'user-id', { publicFields: fields });
+    expect(tx.organization.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ publicFields: fields }) }));
+  });
+
+  it('accepts light brand colors and relies on the public page to choose readable foreground text', async () => {
+    const { service, tx } = setup();
+    const publicAppearance = { ...org.publicAppearance, primaryColor: '#D7E5A1', accentColor: '#EBC4D8' };
+    await service.updateSettings(member, 'user-id', { publicAppearance });
+    expect(tx.organization.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ publicAppearance }) }));
+  });
+
+  it.each(['forgot-password', 'reset-password', 'verify-email', 'invitacion', 'reservar'])('reserves %s at creation and update', async (slug) => {
+    const create = Object.assign(new CreateOrganizationDto(), input, { slug });
+    const update = Object.assign(new UpdateOrganizationDto(), { slug });
+    for (const dto of [create, update]) {
+      expect(await validate(dto)).toContainEqual(expect.objectContaining({ property: 'slug' }));
+    }
+  });
+});
 
 describe('OrganizationsService initial onboarding', () => {
   it('hashes the canonical validated request and atomically creates OWNER, trial, result, and session selection', async () => {
@@ -204,6 +310,15 @@ describe('OrganizationsService updateSettings', () => {
     });
     expect(tx.organization.update).not.toHaveBeenCalled();
     expect(tx.service.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('blocks currency changes when a hotel room type has a persisted base rate', async () => {
+    const { service, tx } = setup();
+    tx.roomType.findFirst = vi.fn().mockResolvedValue({ id: 'priced-room-type' });
+    await expect(service.updateSettings(member, 'user-id', { country: 'UY', confirmCurrencyChange: true })).rejects.toMatchObject({
+      status: 409, response: { code: 'CURRENCY_CHANGE_REQUIRES_MIGRATION' },
+    });
+    expect(tx.organization.update).not.toHaveBeenCalled();
   });
 
   it('updates descriptive currency atomically for services with no price after confirmation', async () => {

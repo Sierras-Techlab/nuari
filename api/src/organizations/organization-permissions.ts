@@ -14,7 +14,9 @@ export type Permission =
   | 'staff:manage'
   | 'scheduling:read'
   | 'scheduling:book'
-  | 'scheduling:manage';
+  | 'scheduling:manage'
+  | 'hospitality:read'
+  | 'hospitality:manage';
 
 const rolePermissions: Record<OrganizationRole, ReadonlySet<Permission>> = {
   OWNER: new Set([
@@ -22,12 +24,14 @@ const rolePermissions: Record<OrganizationRole, ReadonlySet<Permission>> = {
     'services:read', 'services:manage',
     'staff:read', 'staff:manage',
     'scheduling:read', 'scheduling:book', 'scheduling:manage',
+    'hospitality:read', 'hospitality:manage',
   ]),
   ADMIN: new Set([
     'customers:read', 'customers:create', 'customers:update', 'customers:archive', 'customers:notes',
     'services:read', 'services:manage',
     'staff:read', 'staff:manage',
     'scheduling:read', 'scheduling:book', 'scheduling:manage',
+    'hospitality:read', 'hospitality:manage',
   ]),
   EMPLOYEE: new Set([
     'customers:read', 'customers:create', 'customers:update',

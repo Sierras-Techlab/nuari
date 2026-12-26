@@ -11,11 +11,11 @@ npm run db:generate
 npm run start:dev
 ```
 
-La API escucha por defecto en `http://localhost:3001/api`. El navegador accede a través de `http://localhost:3000/api`, que Next.js reescribe al origen interno de la API.
+En desarrollo la API escucha en un puerto libre de `127.0.0.1` y registra el puerto real al arrancar. Next.js descubre el destino y el navegador accede a través de `http://localhost:3000/api`.
 
 ## Variables
 
-- `PORT`: puerto HTTP, por defecto `3001`.
+- `PORT`: opcional. En desarrollo, omitilo o usá `0` para asignación automática. Un valor entre 1 y 65535 fija el puerto. En producción el valor predeterminado es `3001`.
 - `WEB_ORIGIN`: origen permitido por CORS, por defecto `http://localhost:3000` fuera de producción.
 - `DATABASE_URL`: conexión pooled utilizada por el runtime.
 - `DIRECT_URL`: conexión directa utilizada por Prisma CLI.

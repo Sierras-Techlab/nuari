@@ -41,6 +41,13 @@ describe('service catalog DTOs', () => {
     expect((await validate(input)).map(error => error.property).sort()).toEqual(['active', 'durationMinutes', 'pricingType']);
   });
 
+  it('accepts only explicit booleans for publication', async () => {
+    expect(await validate(plainToInstance(UpdateServiceDto, { publicBookable: true }))).toEqual([]);
+    for (const value of [null, 'true', 1]) {
+      expect((await validate(plainToInstance(UpdateServiceDto, { publicBookable: value }))).map(error => error.property)).toContain('publicBookable');
+    }
+  });
+
   it('rejects fractional query pagination and normalizes category names', async () => {
     const query = plainToInstance(ServiceCategoryListQueryDto, { limit: '1.5' });
     expect((await validate(query)).map(error => error.property)).toContain('limit');

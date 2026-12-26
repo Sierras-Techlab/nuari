@@ -1,13 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma, type Organization, type OrganizationMember, OrganizationRole, type User } from '../generated/prisma/client.js';
 import type { TransactionContext } from '../common/transaction.js';
 import { Clock } from '../common/clock.js';
 import { randomToken, sha256 } from '../common/crypto.js';
 import { ApiError } from '../common/errors.js';
+import { serverLogs } from '../common/logging/structured-logger.js';
 import type { SessionPrincipal } from '../common/request.js';
 import { IdentityService, userDto } from '../identity/identity.service.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
+import { hasActiveSubscription } from '../subscriptions/subscription.policy.js';
+import { toLocalDateTime } from '../availability/time-zone-adapter.js';
 import { EmailDispatcher } from '../integrations/email-dispatcher.js';
 import { SchedulingReadService } from '../availability/scheduling-read.service.js';
 import { CreateOrganizationDto, CreateInvitationDto, REGIONAL_CONFIG, type SupportedCountry, UpdateMemberRoleDto, UpdateOrganizationDto } from './organizations.dto.js';
@@ -30,6 +33,8 @@ export const organizationDto = (org: Organization) => ({
   timezone: org.timezone,
   currency: org.currency,
   logoUrl: org.logoUrl ?? null,
+  publicFields: org.publicFields,
+  publicAppearance: org.publicAppearance,
   createdAt: org.createdAt.toISOString(),
   updatedAt: org.updatedAt.toISOString(),
 });
@@ -62,10 +67,14 @@ const operationalAuditActions = [
   'SERVICE_CREATED', 'SERVICE_UPDATED', 'SERVICE_ARCHIVED', 'SERVICE_REACTIVATED',
   'STAFF_MEMBER_CREATED', 'STAFF_MEMBER_UPDATED', 'STAFF_MEMBER_ARCHIVED', 'STAFF_MEMBER_REACTIVATED',
   'STAFF_SERVICE_ASSIGNED', 'STAFF_SERVICE_UNASSIGNED',
+  'HOTEL_CREATED', 'HOTEL_UPDATED', 'HOTEL_ARCHIVED', 'HOTEL_REACTIVATED',
+  'ROOM_TYPE_CREATED', 'ROOM_TYPE_UPDATED', 'ROOM_TYPE_ARCHIVED', 'ROOM_TYPE_REACTIVATED',
+  'ROOM_CREATED', 'ROOM_UPDATED', 'ROOM_ARCHIVED', 'ROOM_REACTIVATED',
 ] as const;
 const operationalAuditFields = [
   'name', 'phone', 'email', 'notes', 'description', 'durationMinutes', 'pricingType', 'price',
-  'currency', 'categoryId', 'active', 'sortOrder', 'staffSelectionMode', 'modality', 'staffMemberId', 'serviceId',
+  'currency', 'categoryId', 'active', 'sortOrder', 'staffSelectionMode', 'modality', 'staffMemberId', 'serviceId', 'publicBookable',
+  'hotelId', 'roomTypeId', 'timezone', 'checkInTime', 'checkOutTime', 'published', 'maxCapacity', 'amenities', 'baseRate', 'status',
 ] as const;
 
 export type OperationalAuditAction = typeof operationalAuditActions[number];
@@ -81,7 +90,6 @@ export type OperationalAuditEntry = {
 
 @Injectable()
 export class OrganizationsService {
-  private readonly logger = new Logger(OrganizationsService.name);
   constructor(
     private readonly db: PrismaService,
     private readonly identity: IdentityService,
@@ -90,6 +98,65 @@ export class OrganizationsService {
     private readonly emails: EmailDispatcher,
     private readonly schedulingRead: SchedulingReadService,
   ) {}
+  async publicPage(slug: string) {
+    const organization = await this.db.organization.findUnique({
+      where: { slug },
+      select: {
+        slug: true,
+        name: true,
+        businessType: true,
+        description: true, email: true, phone: true, website: true,
+        address: true, city: true, state: true, zip: true, country: true, logoUrl: true,
+        publicFields: true, publicAppearance: true,
+        timezone: true,
+        bookingCalendars: { where: { kind: 'BUSINESS' }, take: 1, select: {
+          weeklyWindows: { select: { weekday: true, startMinute: true, endMinute: true }, orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }] },
+          dayOverrides: { select: { localDate: true, windows: { select: { startMinute: true, endMinute: true }, orderBy: { startMinute: 'asc' } } }, orderBy: { localDate: 'asc' } },
+        } },
+        schedulingSettings: { select: { publicBookingEnabled: true } },
+        subscription: { select: { status: true, trialStartedAt: true, trialEndsAt: true, paidThrough: true } },
+      },
+    });
+    if (!organization) throw new ApiError(404, 'ORGANIZATION_NOT_FOUND', 'No se encontró el negocio.');
+    const { name, businessType, schedulingSettings, subscription } = organization;
+    const enabled = organization.publicFields as Record<string, unknown>;
+    const appearance = organization.publicAppearance as Record<string, unknown>;
+    const safe = (field: string, value: string | null) => enabled[field] === true && value?.trim() ? value : null;
+    const safeWebsite = (() => {
+      const value = safe('website', organization.website);
+      if (!value) return null;
+      try { const parsed = new URL(value); return ['http:', 'https:'].includes(parsed.protocol) ? parsed.toString() : null; }
+      catch { return null; }
+    })();
+    const location = enabled.location === true && [organization.address, organization.city, organization.state, organization.zip, organization.country].some(Boolean)
+      ? Object.fromEntries(Object.entries({ address: organization.address, city: organization.city, state: organization.state, zip: organization.zip, country: organization.country }).filter(([, value]) => typeof value === 'string' && value.trim()))
+      : null;
+    const businessCalendar = organization.bookingCalendars?.[0];
+    const today = toLocalDateTime(this.clock.now().toISOString(), organization.timezone).date;
+    const hours = enabled.hours === true ? {
+      timeZone: organization.timezone,
+      weekly: businessCalendar?.weeklyWindows ?? [],
+      exceptions: (businessCalendar?.dayOverrides ?? []).filter(({ localDate }) => localDate.toISOString().slice(0, 10) >= today).map(({ localDate, windows }) => ({
+        date: localDate.toISOString().slice(0, 10), windows,
+      })),
+    } : undefined;
+    return {
+      name,
+      slug: organization.slug,
+      businessType,
+      ...(safe('description', organization.description) ? { description: organization.description } : {}),
+      ...(safe('phone', organization.phone) ? { phone: organization.phone } : {}),
+      ...(safe('email', organization.email) ? { email: organization.email } : {}),
+      ...(safeWebsite ? { website: safeWebsite } : {}),
+      ...(location ? { location } : {}),
+      ...(hours ? { hours } : {}),
+      logoUrl: null,
+      appearance,
+      bookingAvailable: businessType === 'SERVICES' && !!schedulingSettings?.publicBookingEnabled &&
+        hasActiveSubscription(subscription, this.clock.now()),
+    };
+  }
+
   listActive(userId: string, tx: TransactionContext = this.db) {
 
     return tx.organizationMember.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
@@ -167,7 +234,7 @@ export class OrganizationsService {
           const state = await this.subscriptions.state(organization.id, member.role, now, tx);
           return { replay: false, organization: organizationDto(organization), membership: membershipDto(member), subscription: state.subscription };
         }, { maxWait: 10_000, timeout: 15_000 });
-        if (!result.replay) this.logger.log('organization_created_trial_granted');
+        if (!result.replay) serverLogs.info('organization.created_trial_granted');
         return result;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -201,6 +268,20 @@ export class OrganizationsService {
       throw new ApiError(403, 'PERMISSION_DENIED', 'No tenés permiso para modificar la organización.');
     }
 
+    if (member.role !== 'OWNER' && (input.publicFields !== undefined || input.publicAppearance !== undefined)) {
+      throw new ApiError(403, 'PERMISSION_DENIED', 'Solo el propietario puede administrar la página pública.');
+    }
+    if (input.publicFields !== undefined && (!['description','phone','email','website','location'].every(key => typeof input.publicFields?.[key as keyof typeof input.publicFields] === 'boolean') || (input.publicFields.hours !== undefined && typeof input.publicFields.hours !== 'boolean') || Object.keys(input.publicFields).some(key => !['description','phone','email','website','location','hours'].includes(key)))) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'La configuración de publicación no es válida.');
+    }
+    if (input.publicAppearance !== undefined) {
+      const a = input.publicAppearance;
+      const color = /^#[0-9a-fA-F]{6}$/;
+      if (!color.test(a.primaryColor) || !color.test(a.accentColor) || !['solid','gradient','image'].includes(a.background) || !['generated','botanical','architecture','coast'].includes(a.cover) || !Number.isInteger(a.coverX) || !Number.isInteger(a.coverY) || a.coverX < 0 || a.coverX > 100 || a.coverY < 0 || a.coverY > 100) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'La apariencia pública no es válida.');
+      }
+    }
+
     if (member.role === 'ADMIN' && input.slug !== undefined && input.slug !== member.organization.slug) {
       throw new ApiError(403, 'PERMISSION_DENIED', 'Solo el propietario (OWNER) puede modificar el enlace permanente (slug).');
     }
@@ -209,6 +290,10 @@ export class OrganizationsService {
       throw new ApiError(400, 'VALIDATION_ERROR', 'La carga directa de logoUrl estará disponible próximamente.', {
         logoUrl: ['El almacenamiento de archivos aún no está habilitado.'],
       });
+    }
+    if (input.website?.trim()) {
+      try { const url = new URL(input.website); if (!['http:', 'https:'].includes(url.protocol)) throw new Error(); }
+      catch { throw new ApiError(400, 'VALIDATION_ERROR', 'El sitio web debe usar HTTP o HTTPS.', { website: ['Usá una dirección http:// o https:// válida.'] }); }
     }
 
     const now = this.clock.now();
@@ -229,6 +314,8 @@ export class OrganizationsService {
     if (input.address !== undefined) dataToUpdate.address = input.address === '' ? null : input.address;
     if (input.timezone !== undefined) dataToUpdate.timezone = input.timezone;
     if (input.logoUrl !== undefined) dataToUpdate.logoUrl = (input.logoUrl === '' || input.logoUrl === null) ? null : input.logoUrl;
+    if (input.publicFields !== undefined) dataToUpdate.publicFields = input.publicFields as Prisma.InputJsonValue;
+    if (input.publicAppearance !== undefined) dataToUpdate.publicAppearance = input.publicAppearance as Prisma.InputJsonValue;
 
     try {
       return await this.db.$transaction(async (tx) => {
@@ -278,7 +365,11 @@ export class OrganizationsService {
             where: { organizationId: member.organizationId, price: { not: null } },
             select: { id: true },
           });
-          if (persistedAmount) {
+          const persistedRoomRate = await tx.roomType.findFirst({
+            where: { organizationId: member.organizationId, baseRate: { not: null } },
+            select: { id: true },
+          });
+          if (persistedAmount || persistedRoomRate) {
             throw new ApiError(409, 'CURRENCY_CHANGE_REQUIRES_MIGRATION', 'No se puede cambiar la moneda mientras existan importes guardados.');
           }
           dataToUpdate.currency = effectiveCurrency;

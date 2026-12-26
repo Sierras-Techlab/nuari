@@ -1,4 +1,13 @@
 export type BusinessType = "SERVICES" | "COMMERCE" | "HOSPITALITY";
+export type PublicBusinessDTO = {
+  name: string; slug: string; businessType: BusinessType; bookingAvailable: boolean;
+  description?: string; phone?: string; email?: string; website?: string;
+  location?: { address?: string; city?: string; state?: string; zip?: string; country?: string };
+  hours?: { timeZone: string; weekly: Array<{ weekday: number; startMinute: number; endMinute: number }>; exceptions: Array<{ date: string; windows: Array<{ startMinute: number; endMinute: number }> }> };
+  logoUrl?: string | null;
+  appearance: { primaryColor: string; accentColor: string; background: "solid" | "gradient" | "image"; cover: "generated" | "botanical" | "architecture" | "coast"; coverX: number; coverY: number };
+};
+export type PublicFields = { description: boolean; phone: boolean; email: boolean; website: boolean; location: boolean; hours?: boolean };
 export type PlanCode = "BASIC" | "PRO" | "BUSINESS" | "TOURISM";
 export type OrganizationRole = "OWNER" | "ADMIN" | "EMPLOYEE";
 export type UserDTO = { id: string; name: string; email: string; emailVerifiedAt: string | null };
@@ -20,6 +29,8 @@ export type OrganizationDTO = {
   currency: string;
   confirmCurrencyChange?: boolean;
   logoUrl?: string | null;
+  publicFields?: PublicFields;
+  publicAppearance?: PublicBusinessDTO["appearance"];
   createdAt: string;
   updatedAt: string;
 };
@@ -71,6 +82,8 @@ export type UpdateOrganizationInput = Partial<{
   timezone: string;
   currency: string;
   logoUrl: string | null;
+  publicFields: PublicFields;
+  publicAppearance: PublicBusinessDTO["appearance"];
 }>;
 export type CreateInvitationInput = {
   email: string;
@@ -105,7 +118,7 @@ export type ServiceCategoryDTO = {
 export type ServiceDTO = {
   id: string; organizationId: string; name: string; description: string | null; durationMinutes: number;
   pricingType: "FIXED" | "FROM" | "ON_REQUEST"; price: string | null; currency: string; categoryId: string | null;
-  active: boolean; sortOrder: number; staffSelectionMode: "CUSTOMER_CHOICE" | "AUTO_ASSIGN" | "NO_ASSIGNMENT";
+  active: boolean; publicBookable: boolean; sortOrder: number; staffSelectionMode: "CUSTOMER_CHOICE" | "AUTO_ASSIGN" | "NO_ASSIGNMENT";
   modality: "IN_PERSON"; version: number; createdAt: string; updatedAt: string;
 };
 export type StaffSummaryDTO = {
@@ -128,7 +141,7 @@ export type CreateServiceInput = {
   price?: string | null; categoryId?: string | null; sortOrder?: number;
   staffSelectionMode: ServiceDTO["staffSelectionMode"]; modality?: ServiceDTO["modality"];
 };
-export type UpdateServiceInput = Partial<CreateServiceInput> & { active?: boolean };
+export type UpdateServiceInput = Partial<CreateServiceInput> & { active?: boolean; publicBookable?: boolean };
 export type ServiceListInput = { limit?: number; offset?: number; status?: "active" | "inactive" | "all"; q?: string; categoryId?: string; staffSelectionMode?: ServiceDTO["staffSelectionMode"] };
 export type ServiceCategoryListInput = { limit?: number; offset?: number; status?: "active" | "inactive" | "all"; q?: string };
 export type StaffListInput = { limit?: number; offset?: number; status?: "active" | "inactive" | "all"; q?: string };
@@ -157,7 +170,7 @@ export type BookingCalendarDTO = {
   dayOverrides: Array<{ localDate: string; windows: Array<{ startMinute: number; endMinute: number }> }>;
   timeOff: Array<{ id: string; startAt: string; endAt: string; reasonCode: "BUSINESS_CLOSED" | "STAFF_ABSENCE" | "OTHER" }>;
 };
-export type SchedulingSettingsDTO = { slotStepMinutes: 5 | 10 | 15 | 30; version: number };
+export type SchedulingSettingsDTO = { slotStepMinutes: 5 | 10 | 15 | 30; publicBookingEnabled: boolean; version: number };
 export type PublicBookingServiceDTO = Pick<ServiceDTO, "id" | "name" | "description" | "durationMinutes" | "pricingType" | "price" | "currency" | "staffSelectionMode"> & { staff?: Array<Pick<StaffSummaryDTO, "id" | "name">>; staffPage?: { limit: number; hasMore: boolean; nextOffset: number | null } };
 export type PublicBookingCatalogDTO = {
   organization: { id: string; name: string; timezone: string; currency: string };
@@ -182,7 +195,17 @@ export type PublicRescheduleAvailabilityQuery = {
 export type PublicRescheduleInput = { token: string; startAt: string; assignment: AppointmentAssignment };
 export type PublicCancelInput = { token: string; reasonCode: "CUSTOMER_REQUEST" };
 export type PublicManagedBookingResultDTO = { id: string; status: AppointmentDTO["status"]; startAt: string; endAt: string; durationMinutes: number; serviceName: string; staffName: string | null; timeZone: string; version: number };
-export type ApiErrorCode = "VALIDATION_ERROR" | "INVALID_TOKEN" | "INVALID_IDEMPOTENCY_KEY" | "IDEMPOTENCY_KEY_REUSED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "CSRF_INVALID" | "EMAIL_UNVERIFIED" | "TRIAL_ALREADY_USED" | "PERMISSION_DENIED" | "SUBSCRIPTION_REQUIRED" | "ORGANIZATION_NOT_FOUND" | "BOOKING_NOT_AVAILABLE" | "MANAGEMENT_LINK_NOT_AVAILABLE" | "BOOKING_BUSY" | "SLUG_TAKEN" | "ONBOARDING_ALREADY_COMPLETED" | "IDEMPOTENCY_CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "CONTEXT_CHANGED" | "CANNOT_REMOVE_LAST_OWNER" | "MEMBER_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "EMAIL_MISMATCH" | "INVALID_INVITATION" | "CUSTOMER_NOT_FOUND" | "SERVICE_NOT_FOUND" | "SERVICE_CATEGORY_NOT_FOUND" | "STAFF_MEMBER_NOT_FOUND" | "SERVICE_NAME_TAKEN" | "SERVICE_CATEGORY_NAME_TAKEN" | "RELATED_ENTITY_INACTIVE" | "CURRENCY_CHANGE_REQUIRES_MIGRATION" | "VERSION_CONFLICT" | "SLOT_UNAVAILABLE" | "VERSION_MISMATCH" | "INVALID_APPOINTMENT_TRANSITION" | "SCHEDULE_HAS_BOOKINGS" | "BOOKING_CONFIGURATION_CHANGED" | "APPOINTMENT_NOT_FOUND";
+export type RoomOperationalStatus = "AVAILABLE" | "OUT_OF_SERVICE";
+export type HotelDTO = { id: string; organizationId: string; name: string; timezone: string; checkInTime: string; checkOutTime: string; published: boolean; archived: boolean; version: number; createdAt: string; updatedAt: string; roomTypes: RoomTypeDTO[] };
+export type RoomTypeDTO = { id: string; hotelId: string; name: string; description: string; maxCapacity: number; amenities: string[]; baseRate: string | null; currency: string; published: boolean; archived: boolean; version: number; rooms: RoomDTO[] };
+export type RoomDTO = { id: string; hotelId: string; roomTypeId: string; name: string; status: RoomOperationalStatus; note: string; archived: boolean; version: number; createdAt?: string; updatedAt?: string };
+export type CreateHotelInput = Pick<HotelDTO, "name" | "timezone" | "checkInTime" | "checkOutTime" | "published">;
+export type UpdateHotelInput = Partial<CreateHotelInput> & { archived?: boolean };
+export type CreateRoomTypeInput = Omit<Pick<RoomTypeDTO, "name" | "description" | "maxCapacity" | "amenities" | "baseRate" | "published">, "description"> & { description: string | null };
+export type UpdateRoomTypeInput = Partial<CreateRoomTypeInput> & { archived?: boolean };
+export type CreateRoomInput = Omit<Pick<RoomDTO, "roomTypeId" | "name" | "status" | "note">, "note"> & { note: string | null };
+export type UpdateRoomInput = Partial<CreateRoomInput> & { archived?: boolean };
+export type ApiErrorCode = "VALIDATION_ERROR" | "INVALID_TOKEN" | "INVALID_IDEMPOTENCY_KEY" | "IDEMPOTENCY_KEY_REUSED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "CSRF_INVALID" | "EMAIL_UNVERIFIED" | "TRIAL_ALREADY_USED" | "PERMISSION_DENIED" | "SUBSCRIPTION_REQUIRED" | "ORGANIZATION_NOT_FOUND" | "BOOKING_NOT_AVAILABLE" | "MANAGEMENT_LINK_NOT_AVAILABLE" | "BOOKING_BUSY" | "SLUG_TAKEN" | "ONBOARDING_ALREADY_COMPLETED" | "IDEMPOTENCY_CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "CONTEXT_CHANGED" | "CANNOT_REMOVE_LAST_OWNER" | "MEMBER_NOT_FOUND" | "INVITATION_NOT_FOUND" | "ALREADY_MEMBER" | "EMAIL_MISMATCH" | "INVALID_INVITATION" | "CUSTOMER_NOT_FOUND" | "SERVICE_NOT_FOUND" | "SERVICE_CATEGORY_NOT_FOUND" | "STAFF_MEMBER_NOT_FOUND" | "SERVICE_NAME_TAKEN" | "SERVICE_CATEGORY_NAME_TAKEN" | "RELATED_ENTITY_INACTIVE" | "CURRENCY_CHANGE_REQUIRES_MIGRATION" | "VERSION_CONFLICT" | "SLOT_UNAVAILABLE" | "VERSION_MISMATCH" | "INVALID_APPOINTMENT_TRANSITION" | "SCHEDULE_HAS_BOOKINGS" | "BOOKING_CONFIGURATION_CHANGED" | "APPOINTMENT_NOT_FOUND" | "PUBLICATION_CONFIGURATION_REQUIRED" | "HOTEL_NOT_FOUND" | "ROOM_TYPE_NOT_FOUND" | "ROOM_NOT_FOUND" | "HOSPITALITY_NOT_FOUND" | "HOSPITALITY_CONFLICT";
 
 export type ApiErrorDTO = { code: ApiErrorCode; message: string; fieldErrors?: Record<string, string[]> };
 const errorCodes = new Set<string>([
@@ -229,6 +252,12 @@ const errorCodes = new Set<string>([
   "SCHEDULE_HAS_BOOKINGS",
   "BOOKING_CONFIGURATION_CHANGED",
   "APPOINTMENT_NOT_FOUND",
+  "PUBLICATION_CONFIGURATION_REQUIRED",
+  "HOTEL_NOT_FOUND",
+  "ROOM_TYPE_NOT_FOUND",
+  "ROOM_NOT_FOUND",
+  "HOSPITALITY_NOT_FOUND",
+  "HOSPITALITY_CONFLICT",
 ]);
 
 function record(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null; }

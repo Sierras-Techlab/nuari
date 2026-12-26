@@ -34,6 +34,8 @@ NestJS se desplegará como proceso o contenedor de larga duración. El proveedor
 
 El runtime configura `WEB_ORIGIN` exacto para CORS con credenciales, CSRF y validación de origen. El proveedor de API todavía no está decidido: documentar la topología y los proxies confiables antes de interpretar cabeceras forwarded para rate limiting.
 
+La API emite [logs estructurados](../development/setup.md#logs-de-la-api) por la salida estándar. El entorno de despliegue debe capturarlos y definir sus permisos y retención.
+
 Un único VPS puede ser suficiente para validar, pero no se debe confundir separación de aplicaciones con alta disponibilidad.
 
 ## Base de datos

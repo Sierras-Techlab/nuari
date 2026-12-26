@@ -51,7 +51,7 @@ describe("PublicBookingScreen", () => {
     }), expect.stringMatching(/^[0-9a-f-]{36}$/i)));
     expect(await screen.findByText("¡Reserva confirmada!" )).toBeTruthy();
     expect(screen.queryByText(/te enviaremos/i)).toBeNull();
-    expect(screen.getByRole("link", { name: /gestionar reserva/i }).getAttribute("href")).toMatch(/^\/reservar\/estudio-nuari\/gestionar#m{43}$/);
+    expect(screen.getByRole("link", { name: /gestionar reserva/i }).getAttribute("href")).toMatch(/^\/estudio-nuari\/gestionar#m{43}$/);
   });
 
   it.each([

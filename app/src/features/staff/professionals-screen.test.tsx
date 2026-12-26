@@ -66,6 +66,7 @@ describe("ProfessionalsScreen keeps staff separate from organization access", ()
   it("creates a staff record with optional contacts and does not create an account or membership", async () => {
     render(<ProfessionalsScreen />);
     await screen.findByRole("button", { name: /Sofía Romano/ });
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo profesional" }));
     fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Lucía Pérez" } });
     fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "lucia@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar profesional" }));
@@ -78,9 +79,20 @@ describe("ProfessionalsScreen keeps staff separate from organization access", ()
     render(<ProfessionalsScreen />);
     fireEvent.click(await screen.findByRole("button", { name: /Sofía Romano/ }));
     expect(await screen.findByText("sofia@example.test")).toBeTruthy();
-    expect(await screen.findByText("Corte")).toBeTruthy();
+    expect(await screen.findByText(/Corte/)).toBeTruthy();
     expect(mocks.readStaff).toHaveBeenCalledWith("org-1", "staff-1", expect.any(AbortSignal));
     expect(mocks.listStaffServices).toHaveBeenCalledWith("org-1", "staff-1", { limit: 25, offset: 0, status: "all" }, expect.any(AbortSignal));
+  });
+
+  it("loads subsequent pages of enabled services on demand", async () => {
+    mocks.listStaffServices.mockResolvedValueOnce({ ...services, pageInfo: { ...services.pageInfo, hasMore: true, nextOffset: 25 } });
+    mocks.listStaffServices.mockResolvedValueOnce({ ...services, items: [{ ...services.items[0]!, serviceId: "service-2", service: { id: "service-2", name: "Coloración", active: true } }], pageInfo: { ...services.pageInfo, offset: 25 } });
+    render(<ProfessionalsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Sofía Romano/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver más servicios" }));
+    expect(await screen.findByText(/Coloración/)).toBeTruthy();
+    expect(screen.getByText(/Corte/)).toBeTruthy();
+    expect(mocks.listStaffServices).toHaveBeenCalledWith("org-1", "staff-1", { limit: 25, offset: 25, status: "all" }, expect.any(AbortSignal));
   });
 
   it("edits a staff record with its version and archives it without changing membership data", async () => {

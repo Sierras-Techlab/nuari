@@ -35,6 +35,21 @@ describe('CalendarService', () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
+  it('accepts the ISO Sunday value used by the API and persists the full week', async () => {
+    const { service, tx } = setup();
+    const windows = [
+      { weekday: 1, startMinute: 540, endMinute: 1020 },
+      { weekday: 2, startMinute: 540, endMinute: 1020 },
+      { weekday: 3, startMinute: 540, endMinute: 1020 },
+      { weekday: 4, startMinute: 540, endMinute: 1020 },
+      { weekday: 5, startMinute: 540, endMinute: 1020 },
+      { weekday: 6, startMinute: 540, endMinute: 780 },
+      { weekday: 7, startMinute: 540, endMinute: 780 },
+    ];
+    await expect(service.replaceWeeklyWindows(scope, 'calendar-a', { windows }, 3)).resolves.toMatchObject({ version: 4, weeklyWindows: windows });
+    expect(tx.calendarWeeklyWindow.createMany).toHaveBeenCalledWith({ data: windows.map(window => ({ ...window, organizationId: scope.organizationId, calendarId: 'calendar-a' })) });
+  });
+
   it('rejects incompatible weekly changes atomically when a confirmed booking would lose coverage', async () => {
     const booking = {
       id: 'booking-a',

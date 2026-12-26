@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { isAccessSnapshot, type AccessSnapshot } from "@/lib/api/contracts";
 import { getInternalApiOrigin } from "@/lib/api/internal-origin";
 import { isSafeReturnTo } from "@/lib/navigation/return-to";
@@ -12,7 +13,7 @@ function sessionCookieName(): "__Host-nuari_session" | "nuari_session" {
   if (override === "nuari_session" || override === "__Host-nuari_session") return override;
   return process.env.NODE_ENV === "production" ? "__Host-nuari_session" : "nuari_session";
 }
-export async function readServerAccess(): Promise<ServerAccess> {
+export const readServerAccess = cache(async (): Promise<ServerAccess> => {
   const store = await cookies();
   const name = sessionCookieName();
   const token = store.get(name)?.value;
@@ -26,7 +27,7 @@ export async function readServerAccess(): Promise<ServerAccess> {
     const snapshot: unknown = await response.json();
     return isAccessSnapshot(snapshot) ? { state: "authenticated", snapshot } : { state: "unavailable" };
   } catch { return { state: "unavailable" }; }
-}
+});
 export async function guardPage(mode: "auth" | "onboarding" | "app" | "business"): Promise<AccessSnapshot | null> {
   const result = await readServerAccess();
   if (result.state === "unavailable") return null;

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { json, type Request, type Response, type NextFunction } from 'express';
 import { ApiError, ApiExceptionFilter } from './common/errors.js';
 import { SecurityConfig, validateOrigin } from './common/security.config.js';
+import { requestLogging } from './common/logging/request-logging.js';
 
 const DEVELOPMENT_WEB_ORIGIN = 'http://localhost:3000';
 const DEFAULT_API_PORT = 3001;
@@ -32,11 +33,12 @@ export function getWebOrigin(env: ApiEnvironment = process.env): string {
 
 export function getApiPort(env: ApiEnvironment = process.env): number {
   if (!env.PORT) {
-    return DEFAULT_API_PORT;
+    return env.NODE_ENV === 'production' ? DEFAULT_API_PORT : 0;
   }
 
   const port = Number(env.PORT);
 
+  if (env.PORT === '0' && env.NODE_ENV !== 'production') return 0;
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
@@ -52,6 +54,7 @@ export function configureApp(
   const config = app.get(SecurityConfig);
   app.getHttpAdapter().getInstance().set('trust proxy', config.trustedProxies.length ? config.trustedProxies : false);
   app.setGlobalPrefix('api');
+  app.use(requestLogging());
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' }, referrerPolicy: { policy: 'no-referrer' } }));
   app.use(cookieParser());
   app.use(json({ limit: '16kb' }));

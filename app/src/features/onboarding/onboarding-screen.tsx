@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import { businessTypes, isPlanSuggested, plans } from "./catalog";
+import { businessTypes, isPlanSuggested, planFeatures, plans } from "./catalog";
 import type { BusinessType, OnboardingStep, Plan } from "./catalog";
 import styles from "./onboarding.module.css";
 import { SelectionCard } from "./selection-card";
@@ -204,7 +204,7 @@ export function OnboardingScreen() {
           </> : null}
 
           {step === 2 ? <>
-            <p className="mb-10 text-[#667078]">Esto nos ayuda a configurar las herramientas adecuadas para vos. Podés cambiarlo más adelante.</p>
+            <p className="mb-10 text-[#667078]">Elegí el rubro que corresponde a tu negocio para configurar su espacio de trabajo.</p>
             <fieldset className="mb-10 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
               <legend className="sr-only">Tipo de negocio</legend>
               {businessTypes.map((option) => {
@@ -226,7 +226,7 @@ export function OnboardingScreen() {
               {plans.map((option) => <SelectionCard key={option.id} group="business-plan" value={option.id} title={option.name} checked={plan === option.id} subdued={plan ? plan !== option.id : !isPlanSuggested(type, option.id)} featured={option.id === "PRO"} onSelect={() => setPlan(option.id)}>
                 <span className="mb-1 pr-6 font-bold">{option.name}</span>
                 <span id={`business-plan-${option.id}-description`} className="mb-6 min-h-12 text-xs leading-relaxed text-[#667078]">{option.description}</span>
-                <span role="list" className="mt-auto space-y-2.5 text-xs font-medium text-[#667078]">{option.features.map((feature) => <span role="listitem" key={feature} className="flex gap-2"><Check aria-hidden="true" className={`shrink-0 text-sm ${option.id === "PRO" ? "text-[#7ED6A5]" : "text-[#182026]"}`} />{feature}</span>)}</span>
+                <span role="list" className="mt-auto space-y-2.5 text-xs font-medium text-[#667078]">{planFeatures(type).map((feature) => <span role="listitem" key={feature} className="flex gap-2"><Check aria-hidden="true" className={`shrink-0 text-sm ${option.id === "PRO" ? "text-[#7ED6A5]" : "text-[#182026]"}`} />{feature}</span>)}</span>
               </SelectionCard>)}
             </fieldset>
           </> : null}
@@ -258,7 +258,7 @@ export function OnboardingScreen() {
           </div>
           {snapshot.onboarding.reason === "EMAIL_UNVERIFIED" ? <div className="mt-4 text-sm text-[#667078]"><p>Verificá tu correo para activar la prueba.</p><button type="button" disabled={pending} onClick={() => void resendVerification()} className="mt-2 font-semibold underline">Reenviar verificación</button><button type="button" disabled={pending} onClick={() => void refresh()} className="ml-4 font-semibold underline">Ya verifiqué mi correo</button></div> : null}
           {message ? <p role="status" aria-live="polite" className="mt-4 text-sm text-[#A04439]">{message}</p> : null}
-          {step === 4 ? <div className="mt-4 flex items-center gap-1.5 text-xs font-medium text-[#667078]"><ShieldCheck aria-hidden="true" className="shrink-0" /> Podés cambiar tu plan en cualquier momento.</div> : null}
+          {step === 4 ? <div className="mt-4 flex items-center gap-1.5 text-xs font-medium text-[#667078]"><ShieldCheck aria-hidden="true" className="shrink-0" /> Tu espacio se creará con el rubro y plan seleccionados.</div> : null}
         </section>
       </main>
     </div>

@@ -4,7 +4,7 @@ import { ApiError } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { TransactionContext } from '../common/transaction.js';
 import { Clock } from '../common/clock.js';
-import { SchedulingReadService, type BookingScope, type FutureCalendarBooking } from './scheduling-read.service.js';
+import { publicationIssue, SchedulingReadService, type BookingScope, type FutureCalendarBooking } from './scheduling-read.service.js';
 import { validateSchedulingTimePolicy, DEFAULT_SCHEDULING_TIME_POLICY } from './scheduling-time-policy.js';
 import type {
   CreateBookingCalendarDto, CreateCalendarTimeOffDto, PatchSchedulingSettingsDto,
@@ -104,7 +104,8 @@ export class CalendarService {
 
   async updateSettings(scope: BookingScope, input: PatchSchedulingSettingsDto, version: number) {
     return this.db.$transaction(async tx => {
-      await this.lockOrganization(scope, tx);
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Organization" WHERE "id" = ${scope.organizationId}::uuid FOR UPDATE`;
+      if (!locked.length) throw new ApiError(404, 'ORGANIZATION_NOT_FOUND', 'No se encontró la organización.');
       await tx.schedulingSettings.upsert({
         where: { organizationId: scope.organizationId },
         create: { organizationId: scope.organizationId },
@@ -119,6 +120,16 @@ export class CalendarService {
         publicMaxAdvanceDays: input.publicMaxAdvanceDays ?? current.publicMaxAdvanceDays,
         publicCancelNoticeMinutes: input.publicCancelNoticeMinutes ?? current.publicCancelNoticeMinutes,
       });
+      if (input.publicBookingEnabled === true) {
+        const services = await tx.service.findMany({ where: { organizationId: scope.organizationId, active: true, publicBookable: true }, select: { id: true, durationMinutes: true, staffSelectionMode: true } });
+        let ready = false;
+        let issue: string | null = null;
+        for (const service of services) {
+          issue = await publicationIssue(scope.organizationId, service, tx, input.slotStepMinutes ?? current.slotStepMinutes);
+          if (!issue) { ready = true; break; }
+        }
+        if (!ready) throw new ApiError(409, 'PUBLICATION_CONFIGURATION_REQUIRED', issue ?? 'Publicá al menos un servicio activo antes de habilitar el turnero.');
+      }
       const result = await tx.schedulingSettings.updateMany({
         where: { organizationId: scope.organizationId, version },
         data: { ...input, version: { increment: 1 }, updatedAt: this.clock.now() },

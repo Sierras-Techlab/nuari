@@ -39,7 +39,7 @@ npm run db:generate
 npm run start:dev
 ```
 
-La web queda en `http://localhost:3000`; la API, en `http://localhost:3001/api`. El endpoint de estado es `GET /api/health`.
+La web queda en `http://localhost:3000`. En desarrollo la API elige un puerto libre y Next lo detecta. Consultá el estado en `http://localhost:3000/api/health`.
 
 Los valores de conexión de `api/.env.example` son placeholders. Para consultar o migrar Neon se deben reemplazar localmente por credenciales reales que nunca se suben al repositorio.
 

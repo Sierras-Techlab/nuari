@@ -51,17 +51,42 @@ test("catalog API flow persists across reload and isolates a second tenant", asy
     const firstOrganizationId = (await initialSnapshot.json() as { activeOrganizationId: string }).activeOrganizationId;
 
     await page.goto("/app/clientes");
+    const newClient = page.getByRole("button", { name: "Nuevo cliente" });
+    await newClient.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Nombre", { exact: true })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Teléfono", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(newClient).toBeFocused();
+    await newClient.click();
     await page.getByLabel("Nombre", { exact: true }).fill(customerName);
     await page.getByRole("button", { name: "Agregar cliente" }).click();
     await expect(page.getByText("Cliente agregado")).toBeVisible();
+    await page.reload();
+    const clientRow = page.getByRole("button", { name: `Ver ficha de ${customerName}, activo` });
+    await clientRow.click();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: customerName })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(clientRow).toBeFocused();
+    await clientRow.click();
+    await page.getByRole("button", { name: "Editar ficha" }).click();
+    await page.getByLabel("Correo", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Cambios guardados")).toBeVisible();
+    await page.reload();
+    await clientRow.click();
+    await expect(page.getByRole("dialog").getByText(email, { exact: true })).toBeVisible();
 
     await page.goto("/app/servicios");
+    await page.getByRole("button", { name: "Nuevo servicio" }).click();
     await page.locator("#service-name").fill(serviceName);
     await page.getByLabel("Asignación profesional").selectOption("CUSTOMER_CHOICE");
     await page.getByRole("button", { name: "Agregar servicio" }).click();
-    await expect(page.getByText(serviceName, { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(serviceName, { exact: true })).toBeVisible();
 
     await page.goto("/app/profesionales");
+    await page.getByRole("button", { name: "Nuevo profesional" }).click();
     await page.getByLabel("Nombre", { exact: true }).fill(staffName);
     await page.getByLabel("Correo", { exact: true }).fill(staffEmail);
     await page.getByRole("button", { name: "Agregar profesional" }).click();
@@ -70,13 +95,14 @@ test("catalog API flow persists across reload and isolates a second tenant", asy
     await page.goto("/app/servicios");
     await page.getByRole("button", { name: new RegExp(serviceName) }).click();
     await expect(page.getByRole("heading", { name: "Detalle del servicio" })).toBeVisible();
+    await page.getByRole("button", { name: "Gestionar habilitaciones" }).click();
     await page.getByLabel("Profesional para habilitar").selectOption({ label: staffName });
     await page.getByRole("button", { name: "Habilitar profesional" }).click();
     await expect(page.getByText("Profesional habilitado para el servicio")).toBeVisible();
 
     await page.reload();
     await page.getByRole("button", { name: new RegExp(serviceName) }).click();
-    await expect(page.getByText(staffName, { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(staffName, { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("link", { name: "Profesionales" })).toBeVisible();
     await page.getByRole("button", { name: /Cerrar sesi[oó]n/i }).click();

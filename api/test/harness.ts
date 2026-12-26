@@ -153,6 +153,9 @@ export async function createApiHarness(options: { clock?: MutableClock; emailSen
       await tx.service.deleteMany({ where: { organizationId: { in: orgIds } } });
       await tx.serviceCategory.deleteMany({ where: { organizationId: { in: orgIds } } });
       await tx.staffMember.deleteMany({ where: { organizationId: { in: orgIds } } });
+      await tx.room.deleteMany({ where: { organizationId: { in: orgIds } } });
+      await tx.roomType.deleteMany({ where: { organizationId: { in: orgIds } } });
+      await tx.hotel.deleteMany({ where: { organizationId: { in: orgIds } } });
       await tx.organization.deleteMany({ where: { id: { in: orgIds } } });
       await tx.user.deleteMany({ where: { id: { in: userIds } } });
     });

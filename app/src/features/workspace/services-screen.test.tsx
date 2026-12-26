@@ -23,7 +23,7 @@ import { ServicesScreen } from "./services-screen";
 
 const service = (overrides: Partial<ServiceDTO> = {}): ServiceDTO => ({
   id: "service-1", organizationId: "org-1", name: "Corte", description: "Corte clásico", durationMinutes: 40,
-  pricingType: "FIXED", price: "12500.00", currency: "ARS", categoryId: "category-1", active: true, sortOrder: 0,
+  pricingType: "FIXED", price: "12500.00", currency: "ARS", categoryId: "category-1", active: true, publicBookable: false, sortOrder: 0,
   staffSelectionMode: "CUSTOMER_CHOICE", modality: "IN_PERSON", version: 1,
   createdAt: "2026-10-14T00:00:00.000Z", updatedAt: "2026-10-14T00:00:00.000Z", ...overrides,
 });
@@ -66,9 +66,55 @@ describe("ServicesScreen backed by service catalog APIs", () => {
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+  it("opens details before secondary requests finish and loads staff on demand", async () => {
+    mocks.listServiceStaff.mockImplementationOnce(() => new Promise(() => undefined));
+    render(<ServicesScreen />);
+    await screen.findByRole("button", { name: /Corte/ });
+    expect(mocks.listServiceCategories).not.toHaveBeenCalled();
+    expect(mocks.listStaff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Corte/ }));
+    expect(await screen.findByRole("button", { name: "Publicar servicio" })).toBeTruthy();
+    expect(screen.getByText("Corte", { selector: "h3" })).toBeTruthy();
+    expect(mocks.listStaff).not.toHaveBeenCalled();
+  });
+
+  it("retains a failed draft and restores focus when closed with Escape", async () => {
+    mocks.addService.mockRejectedValueOnce(new Error("Sin conexión"));
+    render(<ServicesScreen />);
+    const trigger = screen.getByRole("button", { name: "Nuevo servicio" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Consulta" } });
+    fireEvent.change(screen.getByLabelText("Asignación profesional"), { target: { value: "NO_ASSIGNMENT" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar servicio" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Sin conexión");
+    expect((screen.getByLabelText("Nombre") as HTMLInputElement).value).toBe("Consulta");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("publishes and unpublishes with the current service version for administrators", async () => {
+    setRole("ADMIN");
+    render(<ServicesScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Corte/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Publicar servicio" }));
+    await waitFor(() => expect(mocks.saveService).toHaveBeenCalledWith("org-1", "service-1", { publicBookable: true }, 1));
+    await screen.findByText("Servicio publicado para reservas");
+  });
+
+  it("does not expose publication controls to employees", async () => {
+    setRole("EMPLOYEE");
+    render(<ServicesScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Corte/ }));
+    await screen.findByText("Detalle del servicio");
+    expect(screen.queryByRole("button", { name: /Publicar servicio|Despublicar servicio/ })).toBeNull();
+  });
+
   it("keeps monetary prices as decimal strings and requires an explicit assignment mode", async () => {
     render(<ServicesScreen />);
     await screen.findByRole("button", { name: /Corte/ });
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo servicio" }));
     fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Evaluación" } });
     fireEvent.change(screen.getByLabelText("Duración en minutos"), { target: { value: "720" } });
     fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "FIXED" } });
@@ -84,11 +130,30 @@ describe("ServicesScreen backed by service catalog APIs", () => {
   it("shows linked professionals from service detail and uses the service version for association changes", async () => {
     render(<ServicesScreen />);
     fireEvent.click(await screen.findByRole("button", { name: /Corte/ }));
-    expect(await screen.findByText(/No hay profesionales activos habilitados/)).toBeTruthy();
+    expect(await screen.findByText(/Habilitá un profesional activo/)).toBeTruthy();
     expect(screen.queryByText(/disponible ahora|disponibilidad confirmada/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Gestionar habilitaciones" }));
     fireEvent.change(await screen.findByLabelText("Profesional para habilitar"), { target: { value: "staff-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Habilitar profesional" }));
     await waitFor(() => expect(mocks.assignStaffToService).toHaveBeenCalledWith("org-1", "service-1", "staff-1", 1));
+  });
+
+  it("loads additional linked professionals and staff options only on demand", async () => {
+    const pageInfo = { limit: 100, offset: 0, hasMore: true, nextOffset: 100, windowLimitReached: false };
+    const link: StaffServiceDTO = { organizationId: "org-1", serviceId: "service-1", staffMemberId: "staff-1", createdAt: "2026-10-14T00:00:00.000Z", staff: { id: "staff-1", name: "Mara", active: true }, service: { id: "service-1", name: "Corte", active: true } };
+    mocks.listServiceStaff.mockResolvedValueOnce({ items: [link], pageInfo });
+    mocks.listServiceStaff.mockResolvedValueOnce({ items: [{ ...link, staffMemberId: "staff-2", staff: { id: "staff-2", name: "Ana", active: true } }], pageInfo: { ...pageInfo, offset: 100, hasMore: false, nextOffset: null } });
+    mocks.listStaff.mockResolvedValueOnce({ items: [staff()], pageInfo });
+    mocks.listStaff.mockResolvedValueOnce({ items: [{ ...staff(), id: "staff-3", name: "Lucía" }], pageInfo: { ...pageInfo, offset: 100, hasMore: false, nextOffset: null } });
+    render(<ServicesScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Corte/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver más habilitaciones" }));
+    expect(await screen.findByText("Ana")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gestionar habilitaciones" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cargar más profesionales" }));
+    expect(await screen.findByRole("option", { name: "Lucía" })).toBeTruthy();
+    expect(mocks.listServiceStaff).toHaveBeenCalledWith("org-1", "service-1", { limit: 100, offset: 100, status: "all" }, expect.any(AbortSignal));
+    expect(mocks.listStaff).toHaveBeenCalledWith("org-1", { limit: 100, offset: 100, status: "active" }, expect.any(AbortSignal));
   });
 
   it("keeps the saved decimal and inactive category visible when editing a service", async () => {

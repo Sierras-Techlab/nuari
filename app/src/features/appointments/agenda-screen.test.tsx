@@ -10,11 +10,17 @@ vi.mock("./agenda-data", async (importOriginal) => ({ ...(await importOriginal<t
 vi.mock("@/features/access/access-provider", () => ({
   useAccess: () => ({
     preflight: async () => undefined,
-    snapshot: { user: { id: "user-1" }, activeOrganizationId: "org-1", memberships: [{ organization: { id: "org-1" }, role: "OWNER" }] },
+    snapshot: { user: { id: "user-1" }, activeOrganizationId: "org-1", memberships: [{ organization: { id: "org-1", timezone: "America/Argentina/Buenos_Aires", slug: "estudio" }, role: "OWNER" }] },
   }),
 }));
 
 import { AgendaScreen } from "./agenda-screen";
+import { ApiError } from "@/lib/api/errors";
+
+vi.mock("@/lib/api/browser", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/browser")>()),
+  getAppointment: vi.fn(async () => booking),
+}));
 
 const today = businessToday();
 const baseSetup = {
@@ -40,6 +46,25 @@ describe("AgendaScreen", () => {
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+  it("shows appointments while secondary configuration is still loading", async () => {
+    agenda.setup.mockImplementationOnce(() => new Promise(() => undefined));
+    render(<AgendaScreen />);
+    expect(await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" })).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Nuevo turno" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("allows booking when services and staff are ready before secondary settings", async () => {
+    agenda.setup.mockImplementationOnce((_id: string, _signal: AbortSignal, _organization: unknown, onPart: (part: object) => void) => {
+      onPart({ services: baseSetup.services, staff: baseSetup.staff });
+      return new Promise(() => undefined);
+    });
+    render(<AgendaScreen />);
+    await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Nuevo turno" }).hasAttribute("disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo turno" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("loads real reservations, filters status and switches between day and week", async () => {
     render(<AgendaScreen />);
     expect((await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" })).length).toBeGreaterThan(0);
@@ -47,6 +72,7 @@ describe("AgendaScreen", () => {
 
     fireEvent.change(screen.getByLabelText("Filtrar estado"), { target: { value: "CANCELLED" } });
     expect(screen.queryByRole("button", { name: "Ver reserva de Sofía Cliente" })).toBeNull();
+    expect(screen.getByText("No hay turnos que coincidan con los filtros.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Filtrar estado"), { target: { value: "" } });
     expect(screen.getAllByRole("button", { name: "Ver reserva de Sofía Cliente" }).length).toBeGreaterThan(0);
 
@@ -72,7 +98,7 @@ describe("AgendaScreen", () => {
     fireEvent.change(screen.getByLabelText("Servicio"), { target: { value: "service-1" } });
     fireEvent.click(await screen.findByRole("radio", { name: "10:30" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
-    await waitFor(() => expect(agenda.create).toHaveBeenCalledWith("org-1", expect.objectContaining({ customerId: "customer-1", serviceId: "service-1", startAt: `${today}T13:30:00.000Z`, assignment: { kind: "ANY" } })));
+    await waitFor(() => expect(agenda.create).toHaveBeenCalledWith("org-1", expect.objectContaining({ customerId: "customer-1", serviceId: "service-1", startAt: `${today}T13:30:00.000Z`, assignment: { kind: "ANY" } }), expect.any(String)));
   });
 
   it("disambiguates repeated local availability times with their UTC offsets", async () => {
@@ -88,6 +114,42 @@ describe("AgendaScreen", () => {
     fireEvent.change(screen.getByLabelText("Servicio"), { target: { value: "service-1" } });
     expect(await screen.findByRole("radio", { name: "01:30 · UTC-04:00" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "01:30 · UTC-05:00" })).toBeTruthy();
+  });
+
+  it("reuses the active draft key after an uncertain result and changes it for a new intent", async () => {
+    agenda.create.mockRejectedValueOnce(new ApiError(0, "SERVICE_UNAVAILABLE", "Sin conexión"))
+      .mockRejectedValueOnce(new ApiError(0, "SERVICE_UNAVAILABLE", "Sin conexión"))
+      .mockResolvedValueOnce({ ...booking, id: "booking-2" });
+    render(<AgendaScreen />);
+    await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" });
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo turno" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Lara Pérez/ }));
+    fireEvent.change(screen.getByLabelText("Servicio"), { target: { value: "service-1" } });
+    fireEvent.click(await screen.findByRole("radio", { name: "10:30" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("No pudimos confirmar"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+    await waitFor(() => expect(agenda.create).toHaveBeenCalledTimes(2));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Nota interna (opcional)"), { target: { value: "Nueva intención" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+    await screen.findByText("Turno creado correctamente");
+    const keys = agenda.create.mock.calls.map(call => call[2]);
+    expect(keys[0]).toBe(keys[1]); expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("keeps historical bookings and detail accessible in both views with archived catalogs", async () => {
+    agenda.setup.mockResolvedValue({ ...baseSetup, services: [], staff: [] });
+    render(<AgendaScreen />);
+    await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" });
+    expect(screen.getByRole("button", { name: "Nuevo turno" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver reserva de Sofía Cliente" })[0]!);
+    expect(await screen.findByRole("dialog", { name: "Detalles de la reserva" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Semana" }));
+    await screen.findAllByRole("button", { name: "Ver reserva de Sofía Cliente" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver reserva de Sofía Cliente" })[0]!);
+    expect(await screen.findByRole("dialog", { name: "Detalles de la reserva" })).toBeTruthy();
   });
 });
 

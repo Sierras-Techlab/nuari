@@ -1,239 +1,611 @@
 "use client";
 
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretUp } from "@phosphor-icons/react/dist/csr/CaretUp";
+import { Check } from "@phosphor-icons/react/dist/csr/Check";
+import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
+import { CrownSimple } from "@phosphor-icons/react/dist/csr/CrownSimple";
 import { EnvelopeSimple } from "@phosphor-icons/react/dist/csr/EnvelopeSimple";
+import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { Prohibit } from "@phosphor-icons/react/dist/csr/Prohibit";
 import { ShieldCheck } from "@phosphor-icons/react/dist/csr/ShieldCheck";
+import { User } from "@phosphor-icons/react/dist/csr/User";
 import { UserMinus } from "@phosphor-icons/react/dist/csr/UserMinus";
+import { UserPlus } from "@phosphor-icons/react/dist/csr/UserPlus";
 import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
+import { Warning } from "@phosphor-icons/react/dist/csr/Warning";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { XCircle } from "@phosphor-icons/react/dist/csr/XCircle";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import { X } from "@phosphor-icons/react/dist/csr/X";
 
 import { useAccess } from "@/features/access/access-provider";
 import {
-  createInvitation,
-  getInvitations,
-  getMembers,
-  removeMember,
-  revokeInvitation,
-  updateMemberRole,
+  createInvitation, getInvitations, getMembers, removeMember, revokeInvitation, updateMemberRole,
 } from "@/lib/api/browser";
-import type { InvitationDTO, MemberDetailDTO, OrganizationRole } from "@/lib/api/contracts";
+import type { InvitationDTO, MemberDetailDTO, OrganizationDTO, OrganizationRole } from "@/lib/api/contracts";
 import { toApiError } from "@/lib/api/errors";
-import { CollectionState, FormField, SectionCard, SectionIntro, actionClass, inputClass } from "./section-ui";
 
-const roleMeta: Record<OrganizationRole, { label: string; badge: string }> = {
-  OWNER: { label: "Propietario", badge: "bg-[#F0ECFF] text-[#7564AF]" },
-  ADMIN: { label: "Administrador", badge: "bg-[#E8F0FF] text-[#3D69C4]" },
-  EMPLOYEE: { label: "Empleado", badge: "bg-[#DDF6E8] text-[#2B6E4A]" },
+const roles = {
+  OWNER: {
+    label: "Propietario", icon: CrownSimple,
+    color: "bg-[#F3EEFF] text-[#5B3FD1]", ring: "ring-[#DFD4FF]",
+    description: "Control total sobre la organización, cuentas, roles y configuración.",
+  },
+  ADMIN: {
+    label: "Administrador", icon: ShieldCheck,
+    color: "bg-[#EDF4FF] text-[#1D56B8]", ring: "ring-[#CFE0FF]",
+    description: "Puede gestionar la operación diaria, invitar empleados y administrar sus accesos.",
+  },
+  EMPLOYEE: {
+    label: "Empleado", icon: User,
+    color: "bg-[#EBF6F2] text-[#286655]", ring: "ring-[#C6E5DA]",
+    description: "Accede a las herramientas operativas y consulta el equipo sin permisos de administración.",
+  },
 };
+
+const states = {
+  pending: { label: "Pendiente", icon: Clock, color: "bg-[#FEF6E6] text-[#8F5B07] ring-[#F3DCA8]" },
+  expired: { label: "Vencida", icon: WarningCircle, color: "bg-[#FDF2F2] text-[#B42318] ring-[#F8D0CE]" },
+  cancelled: { label: "Cancelada", icon: Prohibit, color: "bg-[#F2F5F4] text-[#5A6772] ring-[#DCE4E1]" },
+};
+
+const badge = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset";
+const card = "overflow-hidden rounded-2xl border border-[#E2EAE7] bg-white shadow-[0_1px_3px_rgba(24,32,38,0.04)]";
+const sectionHeader = "border-b border-[#EDF2F0] px-4 py-4 sm:px-6";
+const columns = "hidden border-b border-[#F1F5F4] bg-[#FAFDFC] px-6 py-2.5 text-[11px] font-semibold tracking-wider text-[#6A7782] uppercase @min-[44rem]:grid";
+const memberGrid = "gap-3 @min-[44rem]:grid-cols-[minmax(0,1fr)_150px_140px] @min-[44rem]:items-center @min-[44rem]:gap-4";
+const inviteGrid = "gap-3 @min-[44rem]:grid-cols-[minmax(0,1fr)_140px_130px_165px] @min-[44rem]:items-center @min-[44rem]:gap-4";
+const row = "px-4 py-3.5 transition hover:bg-[#FAFDFC] sm:px-6";
+const button = "inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 font-medium! transition focus-visible:ring-2 focus-visible:ring-[#438C78] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-50";
+const secondary = button + " min-h-[38px] border border-[#DCE5E2] bg-white text-xs! hover:bg-[#F4F8F6]";
+const primary = button + " min-h-[42px] bg-[#182026] px-4 text-sm! text-white hover:bg-[#27333C]";
+const danger = button + " min-h-[38px] border border-[#F0D2D0] bg-white text-xs! text-[#B42318] hover:bg-[#FDF2F2]";
+const field = "min-w-0 rounded-xl border border-[#DCE5E2] text-sm! focus:border-[#438C78] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#438C78]/15";
+const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
+const memberLimit = 5;
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function statusOf(invitation: InvitationDTO, now: number) {
+  if (invitation.revokedAt) return "cancelled";
+  return Date.parse(invitation.expiresAt) <= now ? "expired" : "pending";
+}
+
+function RoleBadge({ role }: { role: OrganizationRole }) {
+  const { icon: Icon, label, color, ring } = roles[role];
+  return <span className={`${badge} ${color} ${ring}`}>
+    <Icon size={13} weight="duotone" aria-hidden />{label}
+  </span>;
+}
+
+function Avatar({ member }: { member: MemberDetailDTO }) {
+  const names = member.name.trim().split(/\s+/);
+  const initials = names.length > 1 ? names[0][0] + names[names.length - 1][0] : names[0].slice(0, 2);
+  return <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${roles[member.role].color}`}>
+    {initials.toUpperCase() || "?"}
+  </span>;
+}
+
+function RoleOptions({ value, options, onChange }: {
+  value: OrganizationRole;
+  options: OrganizationRole[];
+  onChange(role: OrganizationRole): void;
+}) {
+  return <fieldset className="space-y-2.5">
+    <legend className="mb-2 text-sm font-medium">{options.includes("OWNER") ? "Cambiar rol" : "Rol de acceso"}</legend>
+    {options.map((role) => (
+      <label key={role} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${value === role
+        ? "border-[#438C78] bg-[#F5FBF8] ring-1 ring-[#438C78]/20"
+        : "border-[#DCE5E2] hover:bg-[#FAFDFC]"}`}>
+        <input type="radio" name="team-role" checked={value === role} onChange={() => onChange(role)}
+          className="mt-0.5 size-4 accent-[#365E59]" />
+        <span className="min-w-0 flex-1">
+          <RoleBadge role={role} />
+          <span className="mt-1.5 block text-xs leading-relaxed text-[#5A6772]">{roles[role].description}</span>
+        </span>
+      </label>
+    ))}
+  </fieldset>;
+}
+
+function TeamDrawer({ title, subtitle, avatar, close, children }: {
+  title: string;
+  subtitle: string;
+  avatar?: ReactNode;
+  close(): void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    element.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+    return () => element.close();
+  }, []);
+
+  return <dialog ref={dialog} aria-labelledby="team-drawer-title" onCancel={close}
+    onKeyDown={(event) => {
+      if (event.key !== "Tab") return;
+      const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, input:enabled");
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }}
+    onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+    className="fixed inset-0 m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-2xl bg-white text-[#182026] shadow-2xl backdrop:bg-[#182026]/35 backdrop:backdrop-blur-[1px] md:ml-auto md:h-full md:max-h-none md:w-[440px] md:rounded-none">
+    <div className="flex max-h-[92dvh] flex-col md:h-full md:max-h-none">
+      <div className="flex justify-center pt-2.5 md:hidden"><span className="h-1 w-10 rounded-full bg-[#D7E0DD]" /></div>
+      <header className="flex max-h-[35dvh] shrink-0 items-start gap-3 overflow-y-auto border-b border-[#EDF2F0] px-5 py-4">
+        {avatar}
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <h2 id="team-drawer-title" className="text-base font-semibold">{title}</h2>
+          <p className="mt-0.5 text-xs text-[#5A6772]">{subtitle}</p>
+        </div>
+        <button type="button" aria-label="Cerrar panel" onClick={close}
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#5A6772] hover:bg-[#F2F6F5]">
+          <X size={18} weight="bold" />
+        </button>
+      </header>
+      {children}
+    </div>
+  </dialog>;
+}
+
+function Confirmation({ children, label, busy, cancel, confirm }: {
+  children: ReactNode;
+  label: string;
+  busy: boolean;
+  cancel(): void;
+  confirm(): void;
+}) {
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { cancelButton.current?.focus(); }, []);
+  return <div className="mt-3 rounded-xl border border-[#F3D1CE] bg-[#FDF5F5] p-3.5 text-xs text-[#913022] [overflow-wrap:anywhere]">
+    {children}
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button type="button" disabled={busy} onClick={confirm}
+        className={button + " min-h-9 bg-[#B42318] text-xs! text-white hover:bg-[#961D14]"}>{label}</button>
+      <button ref={cancelButton} type="button" disabled={busy} onClick={cancel}
+        className={secondary + " text-[#182026]"}>Cancelar</button>
+    </div>
+  </div>;
+}
+
+type TeamData = { members: MemberDetailDTO[]; invitations: InvitationDTO[] };
+type Panel = "invite" | MemberDetailDTO | null;
 
 export function TeamScreen() {
   const { snapshot } = useAccess();
-  const activeOrgId = snapshot?.activeOrganizationId;
-  const currentUserId = snapshot?.user.id;
-  const currentUserRole = snapshot?.memberships.find((membership) => membership.organization.id === activeOrgId)?.role;
-  const canInvite = currentUserRole === "OWNER" || currentUserRole === "ADMIN";
-  const [members, setMembers] = useState<MemberDetailDTO[]>([]);
-  const [invitations, setInvitations] = useState<InvitationDTO[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const membership = snapshot?.memberships.find(({ organization }) => organization.id === snapshot.activeOrganizationId);
+  if (!snapshot || !membership) return null;
+  return <TeamContent key={JSON.stringify([membership.organization.id, snapshot.user.id, membership.role])}
+    organization={membership.organization} userId={snapshot.user.id} role={membership.role} />;
+}
+
+function TeamContent({ organization, userId, role }: {
+  organization: OrganizationDTO;
+  userId: string;
+  role: OrganizationRole;
+}) {
+  const canInvite = role !== "EMPLOYEE";
+  const [data, setData] = useState<TeamData | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | OrganizationRole>("ALL");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<OrganizationRole>("EMPLOYEE");
+  const [filter, setFilter] = useState("ALL");
+  const [expanded, setExpanded] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [email, setEmail] = useState("");
+  const [draftRole, setDraftRole] = useState<OrganizationRole>("EMPLOYEE");
+  const [confirming, setConfirming] = useState<"role" | "access" | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
-  const [managingMember, setManagingMember] = useState<MemberDetailDTO | null>(null);
-  const [newRole, setNewRole] = useState<OrganizationRole>("EMPLOYEE");
-  const [memberToRevoke, setMemberToRevoke] = useState<MemberDetailDTO | null>(null);
+  const [highlight, setHighlight] = useState("");
   const [now, setNow] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const submitting = useRef(false);
 
-  const fetchData = useCallback(async (signal?: AbortSignal) => {
-    if (!activeOrgId) {
-      setMembers([]);
-      setInvitations([]);
-      setLoading(false);
-      return;
-    }
-    try {
-      const [loadedMembers, loadedInvitations] = await Promise.all([
-        getMembers(activeOrgId, signal),
-        getInvitations(activeOrgId, signal),
-      ]);
-      if (signal?.aborted) return;
-      setMembers(loadedMembers);
-      setInvitations(loadedInvitations);
-      setLoadError(null);
-    } catch (error) {
-      if (!signal?.aborted) setLoadError(toApiError(error).message);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [activeOrgId]);
-
-  useEffect(() => {
-    let active = true;
+  const load = useCallback(async () => {
+    request.current?.abort();
     const controller = new AbortController();
-    queueMicrotask(() => {
-      if (active) void fetchData(controller.signal);
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [fetchData]);
+    request.current = controller;
+    const { signal } = controller;
+    setLoadError("");
+    try {
+      const [members, invitations] = await Promise.all([
+        getMembers(organization.id, signal),
+        canInvite ? getInvitations(organization.id, signal) : [],
+      ]);
+      if (signal.aborted) return;
+      const time = Date.now();
+      setNow(time);
+      setData((previous) => {
+        // El endpoint solo devuelve vigentes. Conservar estados conocidos en este contexto.
+        const history = previous?.invitations.filter((item) =>
+          statusOf(item, time) !== "pending" && !invitations.some(({ id }) => id === item.id)
+        ) ?? [];
+        return {
+          members: members.filter(({ status }) => status === "ACTIVE"),
+          invitations: [...invitations.filter(({ acceptedAt }) => !acceptedAt), ...history],
+        };
+      });
+    } catch (reason) {
+      if (!signal.aborted) setLoadError(toApiError(reason).message);
+    }
+  }, [organization.id, canInvite]);
 
   useEffect(() => {
-    queueMicrotask(() => setNow(Date.now()));
-  }, []);
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      request.current?.abort();
+    };
+  }, [load]);
 
-  const visibleMembers = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("es-AR");
-    return members.filter((member) => {
-      const matchesRole = roleFilter === "ALL" || member.role === roleFilter;
-      const matchesQuery = `${member.name} ${member.email}`.toLocaleLowerCase("es-AR").includes(normalizedQuery);
-      return matchesRole && matchesQuery;
-    });
-  }, [members, query, roleFilter]);
+  useEffect(() => {
+    const deadlines = data?.invitations.filter((item) => statusOf(item, now) === "pending")
+      .map((item) => Date.parse(item.expiresAt)) ?? [];
+    if (!deadlines.length) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2147483647, Math.min(...deadlines) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [data, now]);
 
-  const pendingInvitations = useMemo(() => invitations.filter((invitation) => !invitation.acceptedAt), [invitations]);
-  const ownerCount = useMemo(() => members.filter((member) => member.role === "OWNER").length, [members]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => { setNotice(""); setHighlight(""); }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-  function canManageMember(member: MemberDetailDTO) {
-    return currentUserRole === "OWNER" || (currentUserRole === "ADMIN" && member.role === "EMPLOYEE");
-  }
-
-  function canManageInvitation(invitation: InvitationDTO) {
-    return currentUserRole === "OWNER" || (currentUserRole === "ADMIN" && invitation.role === "EMPLOYEE");
-  }
-
-  async function handleInvite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!activeOrgId || !canInvite || busy) return;
-    const email = inviteEmail.trim().toLowerCase();
-    if (!email) return;
-    if (members.some((member) => member.email.toLowerCase() === email)) {
-      setNotice({ message: "Este usuario ya es miembro de la organización.", error: true });
-      return;
-    }
-    const hasActiveInvite = invitations.some((invitation) => invitation.email.toLowerCase() === email && !invitation.acceptedAt && !invitation.revokedAt && new Date(invitation.expiresAt).getTime() > Date.now());
-    if (hasActiveInvite) {
-      setNotice({ message: "Ya existe una invitación activa enviada a este correo.", error: true });
-      return;
-    }
-    const allowedRole = currentUserRole === "OWNER" ? inviteRole : "EMPLOYEE";
-    setBusy(true);
-    setNotice(null);
-    try {
-      await createInvitation(activeOrgId, { email, role: allowedRole });
-      setInviteEmail("");
-      setInviteRole("EMPLOYEE");
-      setNotice({ message: "Invitación enviada. La cuenta podrá unirse cuando acepte el correo." });
-      await fetchData();
-    } catch (error) {
-      setNotice({ message: toApiError(error).message, error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleUpdateRole() {
-    if (!activeOrgId || !managingMember || !canManageMember(managingMember) || busy) return;
-    if (managingMember.userId === currentUserId || (managingMember.role === "OWNER" && ownerCount <= 1)) return;
-    if (currentUserRole !== "OWNER" && newRole !== "EMPLOYEE") return;
-    if (managingMember.role === newRole) {
-      setManagingMember(null);
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      await updateMemberRole(activeOrgId, managingMember.id, newRole);
-      setNotice({ message: `Rol actualizado a ${roleMeta[newRole].label}.` });
-      setManagingMember(null);
-      await fetchData();
-    } catch (error) {
-      setNotice({ message: toApiError(error).message, error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleConfirmRevoke() {
-    if (!activeOrgId || !memberToRevoke || !canManageMember(memberToRevoke) || busy) return;
-    if (memberToRevoke.userId === currentUserId || (memberToRevoke.role === "OWNER" && ownerCount <= 1)) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await removeMember(activeOrgId, memberToRevoke.id);
-      setNotice({ message: "Acceso revocado correctamente." });
-      setMemberToRevoke(null);
-      setManagingMember(null);
-      await fetchData();
-    } catch (error) {
-      setNotice({ message: toApiError(error).message, error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRevokeInvitation(invitation: InvitationDTO) {
-    if (!activeOrgId || !canManageInvitation(invitation) || invitation.revokedAt || busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await revokeInvitation(activeOrgId, invitation.id);
-      setNotice({ message: "Invitación revocada correctamente." });
-      await fetchData();
-    } catch (error) {
-      setNotice({ message: toApiError(error).message, error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-7 pb-12">
-      <SectionIntro label="Gestión / Equipo" title="Accesos del equipo." description="Administrá las cuentas que pueden acceder a tu organización, sus invitaciones y permisos. Las fichas del personal operativo se gestionan en Profesionales." icon={<UsersThree size={15} weight="duotone" />} tone="lavender" />
-      {notice ? <p role={notice.error ? "alert" : "status"} className={`rounded-xl border px-4 py-3 text-sm font-semibold ${notice.error ? "border-[#F1D6D0] bg-[#FFF6F3] text-[#A04439]" : "border-[#DDF6E8] bg-[#EFFBF4] text-[#35645D]"}`}>{notice.message}</p> : null}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <SectionCard title="Personas del equipo" detail={`${members.length} ${members.length === 1 ? "cuenta con acceso" : "cuentas con acceso"} a la organización`}>
-          <div className="mb-5 flex flex-wrap gap-3">
-            <div className="relative min-w-48 flex-1"><label htmlFor="team-search" className="sr-only">Buscar integrantes</label><MagnifyingGlass size={17} aria-hidden="true" className="absolute left-3.5 top-3.5 text-[#9AA7A5]" /><input id="team-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nombre o correo" className={inputClass + " pl-10"} /></div>
-            <label htmlFor="team-role-filter" className="sr-only">Filtrar por rol</label><select id="team-role-filter" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as "ALL" | OrganizationRole)} className={inputClass + " w-auto min-w-40"}><option value="ALL">Todos los roles</option><option value="OWNER">Propietarios</option><option value="ADMIN">Administradores</option><option value="EMPLOYEE">Empleados</option></select>
-          </div>
-          <CollectionState loading={loading} error={loadError} empty={visibleMembers.length === 0} onRetry={() => { setLoading(true); void fetchData(); }} />
-          {!loading && !loadError && visibleMembers.length > 0 ? <ul className="space-y-2">{visibleMembers.map((member) => {
-            const isSelf = member.userId === currentUserId;
-            const canManage = canManageMember(member);
-            return <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E9E7] bg-[#FAFCFB] px-4 py-3 transition-colors hover:bg-[#F8FAF9]"><div className="flex min-w-0 items-center gap-3"><span className={`flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${roleMeta[member.role].badge}`}>{member.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span><span className="min-w-0"><strong className="block truncate text-sm text-[#182026]">{member.name}{isSelf ? <span className="ml-1.5 text-xs font-normal text-[#667078]">(Vos)</span> : null}</strong><span className="mt-0.5 block truncate text-xs text-[#667078]">{member.email}</span></span></div><div className="flex items-center gap-2"><span className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${roleMeta[member.role].badge}`}>{member.role === "OWNER" ? <ShieldCheck size={14} /> : <UsersThree size={14} />}{roleMeta[member.role].label}</span>{canManage ? <button type="button" onClick={() => { setManagingMember(member); setNewRole(member.role); }} className="rounded-lg border border-[#E4E9E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#182026] transition-colors hover:bg-[#F8FAF9]">Gestionar</button> : <span className="text-xs text-[#667078]">Solo lectura</span>}</div></li>;
-          })}</ul> : null}
-        </SectionCard>
-
-        <SectionCard id="nuevo-integrante" title="Nuevo integrante" detail="Invitá una cuenta a la organización. No se crea hasta que acepte el correo.">
-          {canInvite ? <form onSubmit={handleInvite} className="space-y-4"><FormField label="Correo electrónico" htmlFor="team-email"><input id="team-email" type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} required maxLength={254} placeholder="nombre@correo.com" className={inputClass} /></FormField><FormField label="Rol de acceso" htmlFor="team-role"><select id="team-role" value={inviteRole} onChange={(event) => setInviteRole(event.target.value as OrganizationRole)} className={inputClass}><option value="EMPLOYEE">Empleado (acceso a la organización)</option>{currentUserRole === "OWNER" ? <option value="ADMIN">Administrador</option> : null}</select></FormField><p className="text-xs leading-5 text-[#667078]">La invitación vence en 7 días. Los propietarios adicionales se asignan desde la gestión de miembros.</p><button type="submit" disabled={busy} className={actionClass + " w-full"}><Plus size={17} />{busy ? "Enviando invitación…" : "Enviar invitación"}</button></form> : <p className="rounded-xl border border-dashed border-[#DDE5E2] bg-[#FAFCFB] px-4 py-6 text-sm leading-6 text-[#667078]">Tu rol permite consultar los miembros, pero no administrar accesos.</p>}
-        </SectionCard>
-      </div>
-
-      <SectionCard title="Invitaciones pendientes" detail="Seguí el estado y vencimiento de los accesos enviados.">
-        {loadError ? <p role="status" className="rounded-xl border border-dashed border-[#DDE5E2] bg-[#FAFCFB] px-4 py-6 text-center text-sm text-[#667078]">No se pudieron cargar las invitaciones.</p> : <CollectionState loading={loading} error={null} empty={pendingInvitations.length === 0} onRetry={() => { setLoading(true); void fetchData(); }} />}
-        {!loading && !loadError && pendingInvitations.length > 0 ? <ul className="space-y-2">{pendingInvitations.map((invitation) => {
-          const revoked = Boolean(invitation.revokedAt);
-          const expired = !revoked && now > 0 && new Date(invitation.expiresAt).getTime() < now;
-          const canRevoke = canManageInvitation(invitation) && !revoked;
-          return <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E9E7] bg-[#FAFCFB] px-4 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#F0ECFF] text-[#7564AF]"><EnvelopeSimple size={18} /></span><span className="min-w-0"><strong className="block truncate text-sm text-[#182026]">{invitation.email}</strong><span className="mt-0.5 block text-xs text-[#667078]">Enviada {new Date(invitation.createdAt).toLocaleDateString("es-AR")} · vence {new Date(invitation.expiresAt).toLocaleDateString("es-AR")}</span></span></div><div className="flex items-center gap-2"><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${roleMeta[invitation.role].badge}`}>{roleMeta[invitation.role].label}</span><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${revoked ? "bg-red-50 text-red-700" : expired ? "bg-orange-50 text-orange-700" : "bg-[#EFFBF4] text-[#35645D]"}`}>{revoked ? "Cancelada" : expired ? "Vencida" : "Pendiente"}</span>{canRevoke ? <button type="button" onClick={() => void handleRevokeInvitation(invitation)} disabled={busy} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#667078] transition-colors hover:bg-red-50 hover:text-red-600"><XCircle size={16} />Revocar</button> : null}</div></li>;
-        })}</ul> : null}
-      </SectionCard>
-
-      {managingMember ? <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation"><button type="button" aria-label="Cerrar gestión" className="absolute inset-0 bg-[#182026]/60 backdrop-blur-sm" onClick={() => setManagingMember(null)} /><section role="dialog" aria-modal="true" aria-labelledby="manage-member-title" className="relative z-10 w-full max-w-md rounded-[1.5rem] border border-[#E4E9E7] bg-white p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200"><div className="mb-5 flex items-center gap-4"><span className="flex size-12 items-center justify-center rounded-full bg-[#F0ECFF] text-sm font-bold text-[#7564AF]">{managingMember.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span><span className="min-w-0"><h2 id="manage-member-title" className="truncate text-lg font-bold text-[#182026]">{managingMember.name}</h2><span className="block truncate text-sm text-[#667078]">{managingMember.email}</span></span></div>
-        {managingMember.userId === currentUserId ? <p className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">No podés modificar tu propio rol ni revocar tu propia membresía.</p> : managingMember.role === "OWNER" && ownerCount <= 1 ? <p className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800">No podés modificar ni revocar al único propietario de la organización.</p> : <div className="space-y-5"><div><FormField label="Rol en la organización" htmlFor="manage-role"><select id="manage-role" value={newRole} onChange={(event) => setNewRole(event.target.value as OrganizationRole)} className={inputClass}>{currentUserRole === "OWNER" ? <><option value="OWNER">Propietario</option><option value="ADMIN">Administrador</option></> : null}<option value="EMPLOYEE">Empleado</option></select></FormField>{currentUserRole === "OWNER" || managingMember.role === "EMPLOYEE" ? <button type="button" onClick={() => void handleUpdateRole()} disabled={busy || newRole === managingMember.role} className={actionClass + " mt-3 w-full"}>{busy ? "Actualizando…" : "Guardar nuevo rol"}</button> : null}</div><div className="border-t border-[#E4E9E7] pt-4"><h3 className="text-sm font-bold text-red-600">Revocar acceso</h3><p className="mb-3 mt-1 text-xs leading-5 text-[#667078]">La cuenta perderá acceso a esta organización y conservará su historial.</p><button type="button" onClick={() => setMemberToRevoke(managingMember)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-600 transition-colors hover:bg-red-100"><UserMinus size={17} />Revocar acceso</button></div></div>}
-        <div className="mt-6 flex justify-end border-t border-[#E4E9E7] pt-4"><button type="button" onClick={() => setManagingMember(null)} className="px-4 py-2 text-sm font-semibold text-[#182026] hover:text-[#667078]">Cerrar</button></div>
-      </section></div> : null}
-
-      {memberToRevoke ? <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="presentation"><button type="button" aria-label="Cancelar revocación" className="absolute inset-0 bg-[#182026]/60 backdrop-blur-sm" onClick={() => setMemberToRevoke(null)} /><section role="alertdialog" aria-modal="true" aria-labelledby="revoke-member-title" className="relative z-10 w-full max-w-sm rounded-[1.5rem] border border-[#E4E9E7] bg-white p-6 shadow-2xl"><WarningCircle size={24} className="mb-3 text-red-600" /><h2 id="revoke-member-title" className="mb-2 text-lg font-bold text-[#182026]">¿Confirmás la revocación?</h2><p className="mb-5 text-sm leading-6 text-[#667078]">{memberToRevoke.name} perderá el acceso a la organización y conservará su historial.</p><div className="flex gap-3"><button type="button" onClick={() => setMemberToRevoke(null)} className="w-full rounded-xl border border-[#E4E9E7] px-4 py-2.5 text-sm font-semibold text-[#182026]">Cancelar</button><button type="button" onClick={() => void handleConfirmRevoke()} disabled={busy} className="w-full rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? "Revocando…" : "Sí, revocar"}</button></div></section></div> : null}
-    </div>
+  const members = data?.members ?? [];
+  const invitations = data?.invitations ?? [];
+  const ownerCount = members.filter((member) => member.role === "OWNER").length;
+  const pendingCount = invitations.filter((item) => statusOf(item, now) === "pending").length;
+  const searchTerm = normalize(query);
+  const filtered = members.filter((member) =>
+    (filter === "ALL" || filter === member.role) && normalize(member.name + " " + member.email).includes(searchTerm)
   );
+  const hasFilters = Boolean(searchTerm) || filter !== "ALL";
+  const collapsible = !hasFilters && filtered.length > memberLimit;
+  const visible = collapsible && !expanded ? filtered.slice(0, memberLimit) : filtered;
+  const managed = panel === "invite" ? null : panel;
+
+  function restriction(member: MemberDetailDTO) {
+    if (member.userId === userId) return "No podés cambiar tu propio rol ni revocar tu acceso.";
+    if (role === "ADMIN" && member.role !== "EMPLOYEE") return "Solo podés gestionar empleados.";
+    if (member.role === "OWNER" && ownerCount <= 1) return "La organización debe conservar al menos un propietario activo.";
+    return null;
+  }
+
+  function openPanel(next: Panel) {
+    if (next && submitting.current) return;
+    setPanel(next);
+    setEmail("");
+    setDraftRole(next && next !== "invite" ? next.role : "EMPLOYEE");
+    setConfirming(null);
+    setRevoking(null);
+    setError("");
+  }
+
+  function clearFilters() {
+    setQuery("");
+    setFilter("ALL");
+    search.current?.focus();
+  }
+
+  async function submit(action: (signal: AbortSignal) => Promise<string>) {
+    const signal = request.current?.signal;
+    if (!signal || signal.aborted || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const message = await action(signal);
+      if (signal.aborted) return;
+      openPanel(null);
+      setNotice(message);
+      await load();
+    } catch (reason) {
+      if (!signal.aborted) setError(toApiError(reason).message);
+    } finally {
+      submitting.current = false;
+      if (request.current && !request.current.signal.aborted) setBusy(false);
+    }
+  }
+
+  function invite() {
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setError("Ingresá un correo electrónico válido.");
+    if (members.some((member) => member.email.toLowerCase() === address)) {
+      return setError("Este usuario ya es miembro de la organización.");
+    }
+    if (invitations.some((item) => item.email.toLowerCase() === address && statusOf(item, Date.now()) === "pending")) {
+      return setError("Ya existe una invitación activa enviada a este correo.");
+    }
+    void submit(async (signal) => {
+      const result = await createInvitation(organization.id, { email: address, role: draftRole });
+      if (!signal.aborted) setHighlight(result.invitation.id);
+      return "Invitación enviada. La cuenta podrá unirse cuando acepte el correo.";
+    });
+  }
+
+  function handleRevokeInvitation(item: InvitationDTO) {
+    if (statusOf(item, now) !== "pending") return;
+    void submit(async (signal) => {
+      await revokeInvitation(organization.id, item.id);
+      if (signal.aborted) return "";
+      const revokedAt = new Date().toISOString();
+      setData((current) => current && {
+        ...current,
+        invitations: current.invitations.map((inv) => inv.id === item.id ? { ...inv, revokedAt } : inv),
+      });
+      return "Invitación revocada correctamente.";
+    });
+  }
+
+  const inviteButton = canInvite && <button type="button" disabled={!data || !!loadError} aria-disabled={busy}
+    onClick={() => openPanel("invite")} className={primary + " w-full shadow-xs sm:w-auto"}>
+    <UserPlus size={16} weight="bold" />Invitar al equipo
+  </button>;
+  const errorMessage = error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>;
+
+  return <div className="@container mx-auto w-full max-w-5xl space-y-6 text-[#182026] antialiased">
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <h1 className="text-2xl font-semibold tracking-tight">Equipo</h1>
+      {inviteButton}
+    </header>
+    {notice && <div role="status" className="flex items-center gap-2.5 rounded-xl border border-[#C6E5DA] bg-[#EBF6F2] px-4 py-3 text-sm text-[#1F5445]">
+      <CheckCircle size={18} weight="duotone" className="shrink-0" />
+      <span className="flex-1 font-medium">{notice}</span>
+      <button type="button" aria-label="Cerrar aviso" onClick={() => { setNotice(""); setHighlight(""); }}><X size={15} /></button>
+    </div>}
+    {!panel && !revoking && errorMessage}
+    {loadError ? (
+      <div role="alert" className={card + " px-6 py-14 text-center"}>
+        <Warning size={24} weight="duotone" className="mx-auto mb-3 text-[#B42318]" />
+        <h2 className="font-semibold">No pudimos cargar los accesos del equipo</h2>
+        <p className="mt-1 text-sm text-[#5A6772]">{loadError}</p>
+        <button type="button" className={secondary + " mt-5"} onClick={() => void load()}>
+          <ArrowsClockwise size={16} weight="bold" />Reintentar
+        </button>
+      </div>
+    ) : !data ? (
+      <div role="status" aria-busy="true" className={card + " space-y-3 p-5"}>
+        <span className="sr-only">Cargando equipo…</span>
+        <div className="h-5 w-28 animate-pulse rounded bg-[#E8EFED]" />
+        {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-12 animate-pulse rounded-xl bg-[#F1F5F4]" />)}
+      </div>
+    ) : <>
+      {members.length === 0 ? (
+        <section className={card + " px-6 py-12 text-center"}>
+          <UsersThree size={24} weight="duotone" className="mx-auto mb-3 text-[#5B3FD1]" />
+          <h2 className="font-semibold">Todavía no sumaste personas al equipo</h2>
+          {canInvite && <p className="mt-1 text-sm text-[#5A6772]">Invitá a tu equipo para que pueda ingresar a {organization.name} con su propia cuenta.</p>}
+        </section>
+      ) : (
+        <section className={card} aria-labelledby="team-members">
+          <div className={sectionHeader}>
+            <div className="flex items-center gap-2.5">
+              <h2 id="team-members" className="font-semibold">Con acceso</h2>
+              <span className="rounded-full bg-[#EEF4F2] px-2 py-0.5 text-xs font-semibold text-[#365E59] tabular-nums">{members.length}</span>
+              {!canInvite && <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-[#5A6772]"><Info size={14} />Solo lectura</span>}
+            </div>
+            <div className="mt-3.5 flex flex-col gap-2.5 @min-[40rem]:flex-row @min-[40rem]:items-center">
+              <div className="relative min-w-0 flex-1">
+                <MagnifyingGlass size={16} className="pointer-events-none absolute top-3 left-3.5 text-[#7A8791]" />
+                <input ref={search} type="search" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo"
+                  value={query} onChange={(event) => setQuery(event.target.value)}
+                  className={field + " h-10 w-full bg-[#FAFDFC] pr-9 pl-9 placeholder:text-[#86939D] [&::-webkit-search-cancel-button]:hidden"} />
+                {query && <button type="button" aria-label="Limpiar texto de búsqueda"
+                  onClick={() => { setQuery(""); search.current?.focus(); }}
+                  className="absolute top-1.5 right-2 flex size-7 items-center justify-center rounded-lg text-[#6C7983] hover:bg-[#EDF2F0]">
+                  <X size={14} weight="bold" />
+                </button>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Filtrar por rol" value={filter} onChange={(event) => setFilter(event.target.value)}
+                  className={field + " h-10 min-w-32 flex-1 bg-white px-3 @min-[40rem]:w-44"}>
+                  <option value="ALL">Todos los roles</option>
+                  {Object.entries(roles).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                </select>
+                {hasFilters && <button type="button" className={secondary} onClick={clearFilters}><X size={13} />Limpiar filtros</button>}
+              </div>
+            </div>
+          </div>
+          {!visible.length ? (
+            <div className="px-6 py-12 text-center">
+              <MagnifyingGlass size={21} weight="duotone" className="mx-auto mb-2.5 text-[#5A6772]" />
+              <p className="text-sm font-semibold">No encontramos cuentas con esos filtros</p>
+              <p className="mt-1 text-xs text-[#5A6772]">Probá con otro nombre o correo, o limpiá los filtros para ver a todas las personas con acceso.</p>
+              <button type="button" className={secondary + " mt-4"} onClick={clearFilters}><X size={13} />Limpiar filtros</button>
+            </div>
+          ) : <>
+            <div className={columns + " " + memberGrid}>
+              <span>Persona</span><span>Rol</span><span className="text-right">Acciones</span>
+            </div>
+            <ul className="divide-y divide-[#F0F4F2]">
+              {visible.map((member) => {
+                const reason = canInvite && restriction(member);
+                return <li key={member.id} className={row + " grid " + memberGrid}>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Avatar member={member} />
+                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 text-sm font-medium">{member.name}</span>
+                        {member.userId === userId && <span className="rounded-md bg-[#EEF2F1] px-1.5 py-0.5 text-[11px] font-semibold text-[#4A5762]">Vos</span>}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#5A6772]">{member.email}</p>
+                      {reason && <p className="mt-1 text-[11px] text-[#7A8791]">{reason}</p>}
+                    </div>
+                  </div>
+                  <div className="pl-12 @min-[44rem]:pl-0"><RoleBadge role={member.role} /></div>
+                  <div className="pl-12 text-xs @min-[44rem]:pl-0 @min-[44rem]:text-right">
+                    {canInvite && !reason ? <button type="button" aria-disabled={busy} className={secondary}
+                      onClick={() => openPanel(member)}>Gestionar</button> : <span className="text-[#8B97A1]">{canInvite ? "Sin acciones" : "—"}</span>}
+                  </div>
+                </li>;
+              })}
+            </ul>
+            {collapsible && <div className="border-t border-[#EDF2F0] bg-[#FAFDFC] py-2.5 text-center">
+              <button type="button" aria-expanded={expanded} className={button + " text-xs! text-[#365E59] hover:bg-[#EBF5F2]"}
+                onClick={() => setExpanded(!expanded)}>
+                {expanded ? <>Mostrar menos <CaretUp size={14} /></> : <>Ver las {members.length} cuentas con acceso <CaretDown size={14} /></>}
+              </button>
+            </div>}
+          </>}
+        </section>
+      )}
+      {canInvite && <section className={card} aria-labelledby="team-invitations">
+        <div className={sectionHeader + " flex flex-wrap items-center justify-between gap-2"}>
+          <div className="flex items-center gap-2.5">
+            <h2 id="team-invitations" className="font-semibold">Invitaciones</h2>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${pendingCount
+              ? "bg-[#FEF6E6] text-[#8F5B07]" : "bg-[#EEF4F2] text-[#5A6772]"}`}>{pendingCount}</span>
+          </div>
+          <p className="text-xs text-[#5A6772]">{pendingCount} {pendingCount === 1 ? "pendiente" : "pendientes"} de aceptación</p>
+        </div>
+        {!invitations.length ? (
+          <div className="px-6 py-11 text-center">
+            <EnvelopeSimple size={21} weight="duotone" className="mx-auto mb-2.5 text-[#5A6772]" />
+            <p className="text-sm font-semibold">No hay invitaciones registradas</p>
+            <p className="mt-1 text-xs text-[#5A6772]">Cuando envíes una invitación, vas a poder seguir acá su estado y fecha de vencimiento.</p>
+          </div>
+        ) : <>
+          <div className={columns + " " + inviteGrid}>
+            <span>Correo y fechas</span><span>Rol</span><span>Estado</span><span className="text-right">Acciones</span>
+          </div>
+          <ul className="divide-y divide-[#F0F4F2]">
+            {invitations.map((item) => {
+              const status = statusOf(item, now);
+              const { label, color, icon: Icon } = states[status];
+              const allowed = status === "pending" && (role === "OWNER" || item.role === "EMPLOYEE");
+              return <li key={item.id} className={row + (highlight === item.id ? " bg-[#F3FAF7] ring-1 ring-inset ring-[#B8E0D2]" : "")}>
+                <div className={"grid " + inviteGrid}>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="text-sm font-medium">{item.email}</span>
+                    {highlight === item.id && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#EBF6F2] px-2 py-0.5 text-[11px] font-semibold text-[#286655]">
+                      <Check size={11} weight="bold" />Recién enviada
+                    </span>}
+                    <p className="mt-1 text-xs text-[#5A6772]">
+                      Enviada el {dateFormat.format(new Date(item.createdAt))} · {status === "expired" ? "Venció" : "Vence"} el {dateFormat.format(new Date(item.expiresAt))}
+                    </p>
+                  </div>
+                  <div><RoleBadge role={item.role} /></div>
+                  <div><span className={badge + " " + color}><Icon size={13} weight="bold" />{label}</span></div>
+                  <div className="text-xs text-[#98A4AE] @min-[44rem]:text-right">
+                    {allowed ? <button type="button" disabled={busy} className={danger} aria-expanded={revoking === item.id}
+                      onClick={() => { setError(""); setRevoking(revoking === item.id ? null : item.id); }}>
+                      Revocar invitación
+                    </button> : "—"}
+                  </div>
+                </div>
+                {allowed && revoking === item.id && <Confirmation label="Sí, revocar invitación" busy={busy}
+                  cancel={() => { setRevoking(null); setError(""); }} confirm={() => handleRevokeInvitation(item)}>
+                  <p className="font-semibold">¿Revocar la invitación para {item.email}?</p>
+                  <p className="mt-0.5">El enlace enviado dejará de funcionar y esta persona no podrá ingresar a {organization.name}.</p>
+                  {errorMessage}
+                </Confirmation>}
+              </li>;
+            })}
+          </ul>
+        </>}
+      </section>}
+      {organization.businessType === "SERVICES" && <p className="text-xs text-[#5A6772]">
+        Las fichas del personal operativo se gestionan en <Link href="/app/profesionales" className="font-semibold text-[#365E59] underline">Profesionales</Link>.
+      </p>}
+    </>}
+
+    {panel === "invite" && <TeamDrawer title="Invitar al equipo" subtitle={`Sumá una cuenta nueva a ${organization.name}.`} close={() => openPanel(null)}>
+      <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={(event) => { event.preventDefault(); invite(); }}>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+          <div>
+            <label htmlFor="team-email" className="mb-1.5 block text-sm font-medium">Correo electrónico</label>
+            <div className="relative">
+              <EnvelopeSimple size={16} className="pointer-events-none absolute top-3.5 left-3.5 text-[#7A8791]" />
+              <input id="team-email" type="email" required maxLength={254} value={email} aria-invalid={!!error}
+                onChange={(event) => { setEmail(event.target.value); setError(""); }}
+                placeholder="nombre@correo.com" className={field + " h-11 w-full pr-3.5 pl-10 placeholder:text-[#8E9BA5]"} />
+            </div>
+            {errorMessage}
+          </div>
+          <RoleOptions value={draftRole} options={role === "OWNER" ? ["EMPLOYEE", "ADMIN"] : ["EMPLOYEE"]} onChange={setDraftRole} />
+          {role === "ADMIN" && <p className="text-xs text-[#5A6772]">Como Administrador, podés invitar cuentas con rol de Empleado. Solo un Propietario puede invitar administradores.</p>}
+          <div className="rounded-xl border border-[#E6ECEA] bg-[#FAFDFC] px-3.5 py-3 text-xs leading-relaxed text-[#5A6772]">
+            <p>La invitación vence en <strong className="text-[#182026]">7 días</strong> y el acceso se activa recién cuando la persona la acepta desde su correo.</p>
+            {role === "OWNER" && <p className="mt-1.5">Para asignar el rol de Propietario, hacelo desde la gestión de una cuenta que ya tenga acceso.</p>}
+          </div>
+        </div>
+        <footer className="flex flex-col-reverse gap-2 border-t border-[#EDF2F0] bg-[#FAFDFC] px-5 py-4 sm:flex-row sm:justify-end">
+          <button type="button" className={button + " min-h-[42px] border border-[#DCE5E2] bg-white text-sm! hover:bg-[#F2F6F5]"} onClick={() => openPanel(null)}>Cancelar</button>
+          <button type="submit" disabled={busy} className={primary}>
+            <EnvelopeSimple size={16} weight="bold" />{busy ? "Enviando invitación…" : "Enviar invitación"}
+          </button>
+        </footer>
+      </form>
+    </TeamDrawer>}
+
+    {managed && <TeamDrawer title={managed.name} subtitle={managed.email} avatar={<Avatar member={managed} />} close={() => openPanel(null)}>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold tracking-wider text-[#64717C] uppercase">Rol actual</span>
+          <RoleBadge role={managed.role} />
+        </div>
+        {role === "OWNER" ? <>
+          <RoleOptions value={draftRole} options={["EMPLOYEE", "ADMIN", "OWNER"]} onChange={(next) => {
+            setDraftRole(next);
+            setConfirming(null);
+            setError("");
+          }} />
+          <button type="button" className={primary + " w-full"} disabled={busy || draftRole === managed.role}
+            onClick={() => { setConfirming("role"); setError(""); }}>Guardar cambios</button>
+          {confirming === "role" && <Confirmation busy={busy} label="Sí, cambiar rol" cancel={() => setConfirming(null)}
+            confirm={() => void submit(async () => {
+              await updateMemberRole(organization.id, managed.id, draftRole);
+              return `Rol actualizado a ${roles[draftRole].label}.`;
+            })}>
+            <p className="font-semibold">¿Cambiar el rol de {managed.name} a {roles[draftRole].label}?</p>
+          </Confirmation>}
+        </> : <p className="rounded-xl border border-[#E6ECEA] bg-[#F8FAF9] p-3.5 text-xs text-[#5A6772]">
+          Como Administrador, podés consultar y revocar el acceso de empleados, pero no podés cambiar ni elevar su rol.
+        </p>}
+        <div className="border-t border-[#EDF2F0] pt-5">
+          <h3 className="text-xs font-semibold tracking-wider text-[#B42318] uppercase">Acceso a la organización</h3>
+          {confirming === "access" ? (
+            <Confirmation busy={busy} label="Sí, revocar acceso" cancel={() => setConfirming(null)}
+              confirm={() => void submit(async () => {
+                await removeMember(organization.id, managed.id);
+                return "Acceso revocado correctamente.";
+              })}>
+              <p className="font-semibold">¿Revocar el acceso de {managed.name} en {organization.name}?</p>
+              <p className="mt-1">La persona perderá acceso a esta organización y conservará su cuenta e historial.</p>
+            </Confirmation>
+          ) : (
+            <div className="mt-2.5 rounded-xl border border-[#F3D1CE] bg-[#FFF9F9] p-4">
+              <p className="text-sm font-medium">Revocar acceso</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#5A6772] [overflow-wrap:anywhere]">
+                Esta persona dejará de poder ingresar a {organization.name}. Podrás volver a invitarla más adelante.
+              </p>
+              <button type="button" className={danger + " mt-3.5"} disabled={busy}
+                onClick={() => { setConfirming("access"); setError(""); }}>
+                <UserMinus size={15} weight="bold" />Revocar acceso
+              </button>
+            </div>
+          )}
+        </div>
+        {errorMessage}
+      </div>
+    </TeamDrawer>}
+  </div>;
 }

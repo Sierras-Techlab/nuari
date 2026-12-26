@@ -55,7 +55,7 @@ export function CashScreen() {
   }
 
   return <div className="space-y-7 pb-12">
-    <SectionIntro label="Gestión / Caja" title="Movimientos en orden." description="Registrá entradas y salidas manuales y consultá lo ocurrido en cada jornada." icon={<Wallet size={15} weight="duotone" />} tone="amber" />
+    <SectionIntro label="Gestión / Caja" title="Caja" description="Consultá entradas y salidas manuales de demostración. Los movimientos se reinician al recargar." icon={<Wallet size={15} weight="duotone" />} tone="amber" />
     {notice ? <p role="status" className="rounded-xl border border-[#DDF6E8] bg-[#EFFBF4] px-4 py-3 text-sm font-semibold text-[#35645D]">{notice}</p> : null}
     <section aria-label="Resumen de movimientos" className="grid gap-3 sm:grid-cols-3"><Summary label="Entradas registradas" amount={formatAmount(totalIn)} tone="mint" /><Summary label="Salidas registradas" amount={formatAmount(totalOut)} tone="amber" /><Summary label="Movimientos" amount={String(dayItems.length).padStart(2, "0")} tone="blue" /></section>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">

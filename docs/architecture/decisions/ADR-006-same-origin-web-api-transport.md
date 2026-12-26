@@ -12,6 +12,7 @@ La autenticación propia usa una cookie de sesión `HttpOnly` emitida por NestJS
 - El navegador consume la API mediante Axios en el origen web, con `baseURL=/api` y credenciales. Next.js reescribe `/api/:path*` hacia el origen interno `API_INTERNAL_URL` de NestJS, configurado sólo en el servidor. El rewrite conserva método, cuerpo, `Origin` y los encabezados `Set-Cookie`; no implementa autenticación ni lógica de dominio.
 - Las cookies de sesión son host-only para el origen web, sin `Domain`, y no dependen de cookies third-party. En producción requieren HTTPS.
 - El renderizado server-side puede llamar a Nest directamente desde utilidades `server-only`, sin caché y reenviando solamente la cookie de sesión necesaria. No debe escribir/rotar cookies ni almacenar credenciales de sesión en frontend.
+- En desarrollo local sin `API_INTERNAL_URL`, Nest publica PID y puerto en `api/.nuari-api-port` al escuchar. El Proxy de Next y los helpers server-side consultan ese registro por solicitud, validan el proceso y construyen el destino en `127.0.0.1`. Así el puerto puede cambiar al reiniciar Nest. Con destino explícito, Next usa el rewrite de configuración.
 - Nest valida el `Origin` exacto de `WEB_ORIGIN`, CORS con credenciales y la protección CSRF. CORS no se considera defensa CSRF.
 - No se admite como alternativa el acceso browser→API cross-site. Los entornos preview deben tener una configuración de origen explícita y aislada.
 

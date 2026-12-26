@@ -84,12 +84,12 @@ describe("onboarding", () => {
     select("Servicios"); next();
     expect(screen.getByRole("button", { name: "Continuar" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("radio", { name: "Turismo" }).nextElementSibling?.className).toContain("bg-white/60");
-    back(); select("Hostelería"); next();
+    back(); select("Hotelería y turismo"); next();
     expect(screen.getByRole("radio", { name: "Turismo" }).nextElementSibling?.className).not.toContain("bg-white/60");
     expect(screen.getByRole("radio", { name: "Básico" }).nextElementSibling?.className).toContain("bg-white/60");
     select("Básico"); next();
     expect(screen.getByText("Plan Básico")).toBeTruthy();
-    expect(screen.getByText("Hostelería")).toBeTruthy();
+    expect(screen.getByText("Hotelería y turismo")).toBeTruthy();
   });
 
   it("retains selection and updates summary after going back and editing", () => {
@@ -98,7 +98,7 @@ describe("onboarding", () => {
     expect(screen.getByText("Estética Ñandú")).toBeTruthy();
     back();
     expect((screen.getByRole("radio", { name: "Pro" }) as HTMLInputElement).checked).toBe(true);
-    back(); select("Hostelería"); next();
+    back(); select("Hotelería y turismo"); next();
     expect((screen.getByRole("radio", { name: "Pro" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("radio", { name: "Pro" }).nextElementSibling?.className).not.toContain("bg-white/60");
     back(); back();
@@ -106,7 +106,7 @@ describe("onboarding", () => {
     next(); next(); next();
     expect(screen.getByText("Cabañas del Sur")).toBeTruthy();
     expect(screen.getByText("cabanas-del-sur")).toBeTruthy();
-    expect(screen.getByText("Hostelería")).toBeTruthy();
+    expect(screen.getByText("Hotelería y turismo")).toBeTruthy();
     expect(screen.getByText("Plan Pro")).toBeTruthy();
     expect(screen.getByText("C")).toBeTruthy();
   });

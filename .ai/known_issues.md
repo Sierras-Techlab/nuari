@@ -1,8 +1,22 @@
 # Problemas conocidos y decisiones abiertas
 
-- Actualizado: 2026-10-14
+- Actualizado: 2026-12-26
 
 ## Decisiones de producto abiertas
+
+### Historial de invitaciones de Equipo
+
+La API solo lista invitaciones vigentes. [TASK-18](../docs/tasks/TASK-18-redisenio-equipo.md) conserva los vencimientos y cancelaciones observados durante la visita. Para consultar estados anteriores o recuperarlos tras recargar, falta definir un contrato de historial.
+
+### Experiencia por tipo de negocio
+
+La ficha pública común cubre identidad, contacto, ubicación, apariencia y, con opt-in, horarios del calendario BUSINESS según [TASK-19](../docs/tasks/TASK-19-ficha-publica-personalizable.md) y [TASK-22](../docs/tasks/TASK-22-horarios-de-atencion.md). TASK-24 implementa el catálogo interno de hoteles, tipos y unidades físicas; la migración ya está desplegada en Neon dev y falta integración PostgreSQL aislada. TASK-20 sigue pendiente para reservas públicas/internas, asignación e historia de estadías. “Reservada” y “Ocupada” deben derivarse de reservas/estadías; el responsable se toma del cliente vinculado, según el contrato actualizado de TASK-20. Los permisos operativos de EMPLOYEE para alojamiento y la política de retención de datos de huéspedes siguen pendientes. Comercio sigue sin catálogo operativo. La consulta de colisiones de slugs en dev quedó bloqueada por la revisión automática. Los enlaces anteriores de los nombres reservados siguen disponibles según [ADR-010](../docs/architecture/decisions/ADR-010-public-business-page.md).
+
+La política de cobro de turnos está definida inicialmente en [TASK-21](../docs/tasks/TASK-21-politica-de-cobro-de-turnos.md): default por negocio y override por servicio, con pago local o prepago cuando haya pasarela. Mercado Pago y cualquier captura real siguen fuera de ese contrato y requieren tarea propia.
+
+La carga de logo y portada para la ficha pública está definida como contrato inicial en [TASK-23](../docs/tasks/TASK-23-carga-de-imagenes.md): API NestJS autoriza cargas directas a R2 mediante URL S3 firmada. No hay implementación ni configuración de bucket todavía; no se deben incorporar URLs arbitrarias ni imágenes de otras entidades dentro de ese alcance.
+
+La [TASK-14](../docs/tasks/TASK-14-navegacion-y-experiencia-operativa.md) adapta navegación, textos y acciones al tipo de organización y simplifica Agenda, Profesionales y Servicios. TASK-20 define la etapa de reservas y estadías de alojamiento, precedida por TASK-24; Productos, Pedidos e Inventario de Comercio siguen pendientes. Falta ejecutar los recorridos Playwright de Agenda y catálogo actualizados en [TASK-15](../docs/tasks/TASK-15-redisenio-clientes.md) contra una base de pruebas aislada.
 
 ### Negocio piloto del MVP
 
@@ -14,17 +28,17 @@ El objetivo general es reemplazar un registro manual o Excel, pero todavía no s
 
 ### Persistencia del Turnero
 
-Caja conserva datos operativos locales que se reinician al recargar. `/app/agenda` usa reservas, disponibilidad, calendarios y catálogos reales; B8a está implementada y espera revisión visual/manual. B8b incluye `/reservar/[slug]`, comprobante y la interfaz `/reservar/[slug]/gestionar` integrada con el HTML Gemini aprobado. B8b espera revisión visual/manual del usuario; su integración con PostgreSQL Feat10 sigue pendiente. B9 no fue iniciado. `/app/equipo` administra accesos. No hay fuente local Satoshi; el diseño usa Satoshi cuando está instalada y Manrope como fallback, sin CDN. Antes de usar datos de terceros falta cerrar la política de retención.
+Caja conserva datos operativos locales que se reinician al recargar. `/app/agenda` usa reservas, disponibilidad, calendarios y catálogos reales; B8a está implementada y espera revisión visual/manual. B8b incluye `/[slug]`, comprobante y la interfaz `/[slug]/gestionar` integrada con el HTML Gemini aprobado. B8b espera revisión visual/manual del usuario; sus pruebas de integración pasaron en PostgreSQL local aislado. B9 no fue iniciado. `/app/equipo` administra accesos. No hay fuente local Satoshi; el diseño usa Satoshi cuando está instalada y Manrope como fallback, sin CDN. Antes de usar datos de terceros falta cerrar la política de retención.
 
 ### Alcance funcional del Turnero
 
-Agenda ya consume persistencia API conforme a B8a; Caja conserva demostración local. Clientes, Servicios y Profesionales también consumen persistencia API. Equipo administra miembros con acceso real según TASK-08. [TASK-09 — FEAT-003](../docs/tasks/TASK-09-feat-003-operational-catalog.md) define el núcleo persistente de clientes, catálogo y personal. FEAT-003 B1–B10 cubren esquema, permisos, APIs, pantallas y validación cruzada focalizada. FEAT-004 B1–B8a incluyen persistencia, configuración/calendarios, disponibilidad, ciclo de vida, gestión pública disponible en API y Agenda administrativa. B8b incluye el turnero público, el comprobante y Gestión de Reserva basada en el diseño Gemini aprobado; falta su revisión visual/manual. La integración de gestión contra PostgreSQL Feat10 también sigue pendiente. B9 no se inició. Caja no equivale a ventas o pagos. La lista de espera, hotelería y reservas por recursos requieren definiciones posteriores. El piloto y su métrica siguen pendientes.
+Agenda ya consume persistencia API conforme a B8a; Caja conserva demostración local. Clientes, Servicios y Profesionales también consumen persistencia API. Equipo administra miembros con acceso real según TASK-08. [TASK-09 — FEAT-003](../docs/tasks/TASK-09-feat-003-operational-catalog.md) define el núcleo persistente de clientes, catálogo y personal. FEAT-003 B1–B10 cubren esquema, permisos, APIs, pantallas y validación cruzada focalizada. FEAT-004 B1–B8a incluyen persistencia, configuración/calendarios, disponibilidad, ciclo de vida, gestión pública disponible en API y Agenda administrativa. B8b incluye el turnero público, el comprobante y Gestión de Reserva basada en el diseño Gemini aprobado; falta su revisión visual/manual. Las pruebas de gestión pública pasaron en PostgreSQL local aislado. B9 no se inició. Caja no equivale a ventas o pagos. La lista de espera, hotelería y reservas por recursos requieren definiciones posteriores. El piloto y su métrica siguen pendientes.
 
-Las fichas de Clientes se vinculan a reservas internas por Customer ID; el alta pública crea un Guest Customer separado y nunca fusiona contactos. La integración pública B8b no debe considerarse verificada en base de datos hasta ejecutar `test/public-booking.integration-spec.ts` en la rama aislada Feat10 una vez disponible y con migraciones al día.
+En turnos, las fichas de Clientes se vinculan por Customer ID y la reserva pública crea un Guest Customer separado, sin fusión automática; la integración pasó con `test/public-booking.integration-spec.ts` en PostgreSQL local aislado. Para alojamiento, TASK-20 define que el responsable de una reserva pública se crea o vincula como Customer de la organización, aplicando las reglas de duplicados existentes.
 
 ### Planificación de FEAT-004
 
-El usuario aprobó las once reglas y precisiones E1–E5 de [TASK-10](../docs/tasks/TASK-10-feat-004-scheduling-availability-appointments.md), registradas en [ADR-008](../docs/architecture/decisions/ADR-008-scheduling-personalization.md) y [ADR-009](../docs/architecture/decisions/ADR-009-scheduling-core-decisions.md). B1 está aplicado y verificado en Neon Feat10 aislada, y su migración también está aplicada en Neon dev (`ep-shiny-firefly-b6z1ay37`); `migrate deploy` confirmó que ambas están al día. En dev se regeneró Prisma Client y pasaron typecheck, lint y pruebas unitarias focalizadas de scheduling (29/29); no se ejecutaron pruebas con fixtures contra dev. B2–B7 están implementados; B8a está implementada y espera revisión. B8b incluye el turnero, comprobante, contratos técnicos de gestión e interfaz `/reservar/[slug]/gestionar` integrada al HTML Gemini aprobado. Las verificaciones focalizadas frontend (30/30 tests), typecheck y ESLint de los archivos tocados pasan. Queda pendiente la revisión visual/manual de B8b y verificar la gestión pública contra PostgreSQL. B9 sigue pendiente. El archivo TASK-10 conserva su texto histórico porque el usuario pidió no modificarlo; snapshot y ADRs reflejan la situación actual. Neon producción no se tocó para FEAT-004. Piloto/métrica y política de retención/privacidad siguen pendientes antes de validar MVP o usar datos de terceros. El borrador antiguo PROPOSAL-appointments-persistence queda sustituido por TASK-09/TASK-10.
+El usuario aprobó las once reglas y precisiones E1–E5 de [TASK-10](../docs/tasks/TASK-10-feat-004-scheduling-availability-appointments.md), registradas en [ADR-008](../docs/architecture/decisions/ADR-008-scheduling-personalization.md) y [ADR-009](../docs/architecture/decisions/ADR-009-scheduling-core-decisions.md). B1 está aplicado y verificado en Neon Feat10 aislada, y su migración también está aplicada en Neon dev (`ep-shiny-firefly-b6z1ay37`); `migrate deploy` confirmó que ambas están al día. En dev se regeneró Prisma Client y pasaron typecheck, lint y pruebas unitarias focalizadas de scheduling (29/29); no se ejecutaron pruebas con fixtures contra dev. B2–B7 están implementados; B8a está implementada y espera revisión. B8b incluye el turnero, comprobante, contratos técnicos de gestión e interfaz `/[slug]/gestionar` integrada al HTML Gemini aprobado. Las verificaciones focalizadas frontend (30/30 tests), typecheck y ESLint de los archivos tocados pasan. Queda pendiente la revisión visual/manual de B8b La gestión pública se verificó con PostgreSQL local aislado. B9 sigue pendiente. El archivo TASK-10 conserva su texto histórico porque el usuario pidió no modificarlo; snapshot y ADRs reflejan la situación actual. Neon producción no se tocó para FEAT-004. Piloto/métrica y política de retención/privacidad siguen pendientes antes de validar MVP o usar datos de terceros. El borrador antiguo PROPOSAL-appointments-persistence queda sustituido por TASK-09/TASK-10.
 
 ### Dependencias futuras por empleado
 
@@ -39,6 +53,14 @@ La tabla de producto cerró duplicados con advertencia por correo/teléfono sin 
 La landing muestra capacidades, planes con importes concretos y un selector mensual/anual sin comportamiento. Registro, login, onboarding y la prueba de 14 días ya están conectados al backend; antes de publicar la página como oferta comercial, alinear capacidades, precios y llamadas a la acción con el alcance aprobado y el estado real del producto. Los textos de Términos y Política de Privacidad del formulario de registro tampoco enlazan documentos.
 
 ## Decisiones técnicas abiertas
+
+### Captura y retención de logs operativos
+
+La API emite logs JSON por la salida estándar. El proveedor de despliegue sigue pendiente y deberá definir captura, acceso y retención antes de operar con datos reales. Detalle en [la guía de logs](../docs/development/setup.md#logs-de-la-api).
+
+### Preparación de Agenda desde una organización nueva
+
+La [TASK-11](../docs/tasks/TASK-11-agenda-inicial-y-publicacion-del-turnero.md) corrige las pruebas de acceso, la configuración semanal, la recuperación de altas, la visibilidad del historial y la publicación por servicio y negocio. Los resultados de verificación están registrados en la tarea. La revisión visual/manual de B8b sigue pendiente.
 
 ### Credenciales y ambiente Neon
 

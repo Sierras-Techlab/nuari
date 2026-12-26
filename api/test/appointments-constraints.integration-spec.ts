@@ -99,6 +99,7 @@ describe('appointment database constraints on isolated PostgreSQL', () => {
     await h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 1, startMinute: 540, endMinute: 600 } });
     await h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 1, startMinute: 600, endMinute: 660 } });
     await expect(h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 1, startMinute: 599, endMinute: 700 } })).rejects.toThrow();
-    await expect(h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 7, startMinute: 0, endMinute: 60 } })).rejects.toThrow();
+    await expect(h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 7, startMinute: 0, endMinute: 60 } })).resolves.toBeTruthy();
+    await expect(h.db.calendarWeeklyWindow.create({ data: { organizationId, calendarId: calendar.id, weekday: 0, startMinute: 0, endMinute: 60 } })).rejects.toThrow();
   });
 });

@@ -9,13 +9,16 @@ export class ApiError extends Error {
 }
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
-  if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
-    const errObj = error as { status?: number; code: ApiErrorDTO["code"]; message: string; fieldErrors?: ApiErrorDTO["fieldErrors"] };
-    return new ApiError(errObj.status ?? 0, errObj.code, errObj.message, errObj.fieldErrors);
-  }
   if (axios.isAxiosError<unknown>(error)) {
     const body = error.response?.data;
-    if (isApiErrorDTO(body)) return new ApiError(error.response?.status ?? 0, body.code, body.message, body.fieldErrors);
+    if (isApiErrorDTO(body)) {
+      const message = body.code === "CSRF_INVALID"
+        ? "No pudimos verificar la solicitud. Recargá la página e intentá nuevamente."
+        : body.message;
+      return new ApiError(error.response?.status ?? 0, body.code, message, body.fieldErrors);
+    }
+    if (error.response) return new ApiError(error.response.status, "SERVICE_UNAVAILABLE", "No pudimos completar la solicitud. Intentá nuevamente.");
   }
+  if (isApiErrorDTO(error)) return new ApiError(0, error.code, error.message, error.fieldErrors);
   return new ApiError(0, "SERVICE_UNAVAILABLE", "No pudimos conectar con Nuari. Reintentá para comprobar el resultado.");
 }

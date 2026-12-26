@@ -1,6 +1,6 @@
 import {
   cancelAppointment, closeAppointment, createAppointment, getAppointments, getAvailability,
-  getBookingCalendars, getCustomers, getOrganization, getSchedulingSettings, getServiceStaff, getServices,
+  getBookingCalendars, getCustomers, getSchedulingSettings, getServiceStaff, getServices,
   getStaff, rescheduleAppointment,
 } from "@/lib/api/browser";
 import type {
@@ -15,6 +15,9 @@ export type AgendaSetup = {
   calendars: BookingCalendarDTO[];
   slotStepMinutes: number;
   timeZone: string;
+  publicBookingEnabled: boolean;
+  settingsVersion: number;
+  slug: string;
 };
 
 async function collect<T>(load: (offset: number) => Promise<{ items: T[]; pageInfo: { hasMore: boolean; nextOffset?: number | null } }>): Promise<T[]> {
@@ -29,15 +32,14 @@ async function collect<T>(load: (offset: number) => Promise<{ items: T[]; pageIn
   return items;
 }
 
-export async function loadAgendaSetup(organizationId: string, signal?: AbortSignal): Promise<AgendaSetup> {
+export async function loadAgendaSetup(organizationId: string, signal: AbortSignal | undefined, organization: { timezone: string; slug: string }, onPart?: (part: Partial<AgendaSetup>) => void): Promise<AgendaSetup> {
   const [services, staff, calendars, settings] = await Promise.all([
-    collect((offset) => getServices(organizationId, { limit: 100, offset, status: "active" }, signal)),
-    collect((offset) => getStaff(organizationId, { limit: 100, offset, status: "active" }, signal)),
-    getBookingCalendars(organizationId, signal),
-    getSchedulingSettings(organizationId, signal),
+    collect((offset) => getServices(organizationId, { limit: 100, offset, status: "active" }, signal)).then((services) => { onPart?.({ services }); return services; }),
+    collect((offset) => getStaff(organizationId, { limit: 100, offset, status: "active" }, signal)).then((staff) => { onPart?.({ staff }); return staff; }),
+    getBookingCalendars(organizationId, signal).then((calendars) => { onPart?.({ calendars }); return calendars; }),
+    getSchedulingSettings(organizationId, signal).then((settings) => { onPart?.({ slotStepMinutes: settings.slotStepMinutes, publicBookingEnabled: settings.publicBookingEnabled, settingsVersion: settings.version }); return settings; }),
   ]);
-  const organization = await getOrganization(organizationId, signal);
-  return { services, staff, calendars, slotStepMinutes: settings.slotStepMinutes, timeZone: organization.organization.timezone };
+  return { services, staff, calendars, slotStepMinutes: settings.slotStepMinutes, timeZone: organization.timezone, publicBookingEnabled: settings.publicBookingEnabled, settingsVersion: settings.version, slug: organization.slug };
 }
 
 export async function searchAgendaCustomers(organizationId: string, query: string, signal?: AbortSignal): Promise<CustomerSummaryDTO[]> {
@@ -71,8 +73,13 @@ export async function loadAvailableSlots(organizationId: string, input: {
   return result.slots;
 }
 
-export function saveNewAppointment(organizationId: string, input: AppointmentCreateInput): Promise<AppointmentDTO> {
-  return createAppointment(organizationId, input, crypto.randomUUID());
+export function saveNewAppointment(organizationId: string, input: AppointmentCreateInput, key: string): Promise<AppointmentDTO> {
+  return createAppointment(organizationId, input, key);
+}
+
+export function bookingAttempt(previous: { fingerprint: string; key: string } | null, input: AppointmentCreateInput) {
+  const fingerprint = JSON.stringify(input);
+  return previous?.fingerprint === fingerprint ? previous : { fingerprint, key: crypto.randomUUID() };
 }
 export function moveAppointment(organizationId: string, appointment: AppointmentDTO, startAt: string, assignment: AppointmentAssignment) {
   return rescheduleAppointment(organizationId, appointment.id, { startAt, assignment }, appointment.version);

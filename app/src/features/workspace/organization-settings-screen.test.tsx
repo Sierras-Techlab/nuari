@@ -29,6 +29,7 @@ vi.mock("@/features/access/access-provider", () => ({
 }));
 
 vi.mock("@/lib/api/browser", () => ({
+  getBookingCalendars: vi.fn().mockResolvedValue([{ id: "business", organizationId: "org-1", kind: "BUSINESS", staffMemberId: null, version: 1, weeklyWindows: [], dayOverrides: [], timeOff: [] }]),
   getOrganization: vi.fn().mockResolvedValue({
     organization: {
       id: "org-1",
@@ -80,6 +81,7 @@ describe("OrganizationSettingsScreen", () => {
     expect(screen.getByText("Contacto y Ubicación")).toBeTruthy();
     expect(screen.getByText("Preferencias")).toBeTruthy();
     expect(screen.getByText("Enlace público")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "nuari.app/estudio-nuari" }).getAttribute("href")).toBe("/estudio-nuari");
     expect(screen.getByDisplayValue("Estudio Nuari")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipo y accesos" }).getAttribute("href")).toBe("/app/equipo");
   });
@@ -108,6 +110,7 @@ describe("OrganizationSettingsScreen", () => {
     render(<OrganizationSettingsScreen />);
     const slugInput = screen.getByLabelText("Identificador (Slug)");
     fireEvent.change(slugInput, { target: { value: "nuevo-slug" } });
+    expect(screen.getByRole("link", { name: "nuari.app/estudio-nuari" })).toBeTruthy();
     expect(screen.getByText("Atención")).toBeTruthy();
 
     const saveBtn = screen.getByRole("button", { name: "Guardar" });
@@ -119,6 +122,7 @@ describe("OrganizationSettingsScreen", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Configuración guardada exitosamente en el servidor")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "nuari.app/nuevo-slug" })).toBeTruthy();
     }, { timeout: 2000 });
   });
 

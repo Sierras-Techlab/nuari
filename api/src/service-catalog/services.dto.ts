@@ -84,6 +84,10 @@ export class CreateServiceDto {
 
 export class UpdateServiceDto {
   @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  publicBookable?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }: { value: unknown }) => trimmed(value))
   @IsString() @Length(1, 150)
   name?: string;

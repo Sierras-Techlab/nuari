@@ -7,6 +7,7 @@ import {
   createPublicBooking, getPublicAvailability, getPublicBookingCatalog, getPublicBookingStaff,
 } from "@/lib/api/browser";
 import { ApiError } from "@/lib/api/errors";
+import { publicBusinessPath } from "@/features/onboarding/slug";
 import type {
   AppointmentAssignment, PublicAvailabilityDTO, PublicAvailabilityQuery, PublicBookingCatalogDTO,
   PublicBookingCreateInput, PublicBookingReceiptDTO, PublicBookingServiceDTO,
@@ -177,7 +178,7 @@ export function PublicBookingScreen({ slug }: { slug: string }) {
     setSubmitting(true); setFormError(null);
     try {
       const result = await createPublicBooking(slug, input, submissionRef.current.key);
-      setReceipt({ id: result.id, status: result.status, startAt: result.startAt, endAt: result.endAt, durationMinutes: result.durationMinutes, serviceName: result.serviceName, staffName: result.staffName, timeZone: result.timeZone, version: result.version, offset: selectedSlot.offset, managementHref: `/reservar/${encodeURIComponent(slug)}/gestionar#${encodeURIComponent(result.managementToken)}` });
+      setReceipt({ id: result.id, status: result.status, startAt: result.startAt, endAt: result.endAt, durationMinutes: result.durationMinutes, serviceName: result.serviceName, staffName: result.staffName, timeZone: result.timeZone, version: result.version, offset: selectedSlot.offset, managementHref: `${publicBusinessPath(slug)}/gestionar#${encodeURIComponent(result.managementToken)}` });
       submissionRef.current = null;
     } catch (error) {
       const apiError = error instanceof ApiError ? error : null;
@@ -205,7 +206,7 @@ export function PublicBookingScreen({ slug }: { slug: string }) {
     <header className="sticky top-0 z-30 border-b border-[#E4E9E7] bg-white/95 shadow-sm backdrop-blur">
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
         {step !== "service" ? <button type="button" onClick={previousStep} aria-label="Paso anterior" className="rounded-full p-2 text-[#667078] transition hover:bg-[#F8FAF9] hover:text-[#182026]"><ArrowLeft size={21} /></button> : <span className="w-10" />}
-        <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#182026] text-xs font-bold text-white shadow-sm">{catalog.organization.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div><div className="min-w-0"><h1 className="truncate text-sm font-bold tracking-tight text-[#182026] sm:text-base">{catalog.organization.name}</h1><p className="text-[10px] font-medium uppercase tracking-[.16em] text-[#667078]">Reservas en línea</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#182026] text-xs font-bold text-white shadow-sm">{catalog.organization.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-bold tracking-tight text-[#182026] sm:text-base">{catalog.organization.name}</p><p className="text-[10px] font-medium uppercase tracking-[.16em] text-[#667078]">Reservas en línea</p></div></div>
         <span className="w-10" aria-hidden="true" />
       </div>
       <div className="h-1 bg-[#E4E9E7]"><div className="h-full bg-[#7ED6A5] transition-[width] duration-500" style={{ width: `${progress}%` }} /></div>

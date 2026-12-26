@@ -14,14 +14,11 @@ import { AppointmentsService } from '../appointments/appointments.service.js';
 import { AppointmentLifecycleService } from '../appointments/appointment-lifecycle.service.js';
 import { toLocalDateTime } from '../availability/time-zone-adapter.js';
 import { RateLimiter } from '../common/rate-limiter.js';
+import { hasActiveSubscription } from '../subscriptions/subscription.policy.js';
 import { normalizeCustomerEmail, normalizeCustomerPhone } from '../customers/customers.service.js';
 
 const missing = () => new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
 const tokenMissing = () => new ApiError(404, 'MANAGEMENT_LINK_NOT_AVAILABLE', 'El enlace de gestión no está disponible.');
-const validSubscription = (subscription: { status: string; trialStartedAt: Date; trialEndsAt: Date; paidThrough: Date | null } | null, now: Date) =>
-  !!subscription && (subscription.status === 'TRIALING'
-    ? subscription.trialStartedAt <= now && now < subscription.trialEndsAt
-    : subscription.status === 'ACTIVE' && !!subscription.paidThrough && subscription.paidThrough > now);
 
 @Injectable()
 export class PublicBookingService {
@@ -36,13 +33,7 @@ export class PublicBookingService {
   ) {}
 
   async catalog(slug: string) {
-    const organization = await this.db.organization.findUnique({
-      where: { slug }, select: { id: true, name: true, timezone: true, currency: true },
-    });
-    if (!organization) throw missing();
-    const settings = await this.db.schedulingSettings.findUnique({ where: { organizationId: organization.id } });
-    const subscription = await this.db.subscription.findUnique({ where: { organizationId: organization.id } });
-    if (!settings?.publicBookingEnabled || !validSubscription(subscription, this.clock.now())) throw missing();
+    const { organization, settings } = await this.published(slug);
     const services = await this.db.service.findMany({
       where: { organizationId: organization.id, active: true, publicBookable: true },
       select: { id: true, name: true, description: true, durationMinutes: true, pricingType: true, price: true, currency: true, staffSelectionMode: true, sortOrder: true },
@@ -120,7 +111,7 @@ export class PublicBookingService {
     const settings = await this.db.schedulingSettings.findUnique({ where: { organizationId: appointment.organizationId } });
     const subscription = await this.db.subscription.findUnique({ where: { organizationId: appointment.organizationId } });
     const service = await this.db.service.findFirst({ where: { id: appointment.serviceId, organizationId: appointment.organizationId, active: true, publicBookable: true }, select: { id: true, staffSelectionMode: true } });
-    const rebookingAvailable = !!settings?.publicBookingEnabled && validSubscription(subscription, now) &&
+    const rebookingAvailable = !!settings?.publicBookingEnabled && hasActiveSubscription(subscription, now) &&
       !!service && service.staffSelectionMode === appointment.serviceSelectionModeSnapshot;
     return {
       id: appointment.id, status: appointment.status, startAt: appointment.startAt.toISOString(), endAt: appointment.endAt.toISOString(),
@@ -155,7 +146,7 @@ export class PublicBookingService {
         select: { id: true, staffSelectionMode: true },
       }),
     ]);
-    if (!settings?.publicBookingEnabled || !validSubscription(subscription, now) || !service ||
+    if (!settings?.publicBookingEnabled || !hasActiveSubscription(subscription, now) || !service ||
       service.staffSelectionMode !== appointment.serviceSelectionModeSnapshot) throw missing();
 
     const result = await this.availability.findPublicForReschedule(slug, {
@@ -274,11 +265,13 @@ export class PublicBookingService {
   }
 
   private async published(slug: string) {
-    const organization = await this.db.organization.findUnique({ where: { slug }, select: { id: true, timezone: true } });
-    if (!organization) throw missing();
+    const organization = await this.db.organization.findUnique({
+      where: { slug }, select: { id: true, name: true, timezone: true, currency: true, businessType: true },
+    });
+    if (organization?.businessType !== 'SERVICES') throw missing();
     const settings = await this.db.schedulingSettings.findUnique({ where: { organizationId: organization.id } });
     const subscription = await this.db.subscription.findUnique({ where: { organizationId: organization.id } });
-    if (!settings?.publicBookingEnabled || !validSubscription(subscription, this.clock.now())) throw missing();
+    if (!settings?.publicBookingEnabled || !hasActiveSubscription(subscription, this.clock.now())) throw missing();
     return { organization, settings };
   }
 

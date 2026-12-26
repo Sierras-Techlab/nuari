@@ -28,8 +28,8 @@ import { Reveal } from "@/components/marketing/reveal";
 
 const benefits = [
   {
-    title: "Todo conectado",
-    description: "Clientes, ventas, productos y turnos hablan entre sí. Un cambio en un lugar, se refleja en todos.",
+    title: "Operación conectada",
+    description: "Consultá clientes y, en negocios de servicios, organizá turnos desde el mismo espacio.",
     icon: PlugsConnected,
     background: "bg-[#DDF6E8]",
     foreground: "text-[#438C78]",
@@ -42,8 +42,8 @@ const benefits = [
     foreground: "text-[#5D86D5]",
   },
   {
-    title: "Entendé qué pasa",
-    description: "Información clara y visual sobre tus ingresos y gastos para que tomes mejores decisiones.",
+    title: "Información del negocio",
+    description: "Mantené al día los datos de tu organización y las cuentas de tu equipo.",
     icon: ChartBar,
     background: "bg-[#F0ECFF]",
     foreground: "text-[#8E7BC9]",
@@ -52,8 +52,8 @@ const benefits = [
 
 const steps = [
   ["01", "Creá tu cuenta", "En menos de 1 minuto, sin tarjeta de crédito requerida."],
-  ["02", "Configurá tu negocio", "Agregá tus servicios, productos y equipo base."],
-  ["03", "Empezá a gestionar", "Registrá tu primer turno o venta y tomá el control."],
+  ["02", "Configurá tu negocio", "Elegí tu rubro y configurá los datos de tu organización."],
+  ["03", "Empezá a gestionar", "Consultá tus clientes y las herramientas disponibles para tu rubro."],
 ] as const;
 
 const plans = [
@@ -61,20 +61,20 @@ const plans = [
     name: "Inicial",
     description: "Para emprendimientos y negocios que recién empiezan.",
     price: "$9.900",
-    features: ["Clientes ilimitados", "Ventas básicas", "Agenda y Turnos", "1 Usuario admin"],
+    features: ["Clientes y equipo", "Agenda para negocios de servicios", "Ventas básicas pendientes"],
   },
   {
     name: "Pro",
     description: "Para negocios establecidos que necesitan más control.",
     price: "$18.900",
-    features: ["Todo lo del plan Inicial", "Control de Stock", "Reportes financieros", "Cálculo de Comisiones", "Hasta 5 Usuarios"],
+    features: ["Clientes y equipo", "Agenda para negocios de servicios", "Stock, reportes y comisiones pendientes"],
     highlighted: true,
   },
   {
     name: "Negocio",
     description: "Para equipos grandes con múltiples profesionales.",
     price: "$35.000",
-    features: ["Todo lo del plan Pro", "Usuarios ilimitados", "Permisos avanzados", "Soporte prioritario"],
+    features: ["Clientes y equipo", "Agenda para negocios de servicios", "Reportes financieros pendientes"],
   },
 ] as const;
 
@@ -262,7 +262,7 @@ export default function Home() {
               <div className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#E4E9E7] bg-white p-8 shadow-sm transition-shadow hover:shadow-[0_4px_20px_-2px_rgba(24,32,38,0.05)]">
                 <FeatureIcon background="bg-[#F0ECFF]" foreground="text-[#A997E8]" icon={<Users aria-hidden="true" className="text-2xl" />} />
                 <h3 className="mb-2 text-xl font-bold text-[#182026]">Historial de Clientes</h3>
-                <p className="mb-6 text-sm text-[#667078]">Conocé quiénes te compran, qué se hacen y cuándo fue su última visita.</p>
+                <p className="mb-6 text-sm text-[#667078]">Consultá y actualizá los datos de contacto de tus clientes.</p>
                 <div className="mt-auto space-y-3">
                   <ClientRow initials="SR" name="Sofía Romano" lastVisit="Hace 2 días" />
                   <ClientRow initials="LG" name="Lucas Gómez" lastVisit="Hace 1 mes" />
@@ -274,7 +274,7 @@ export default function Home() {
               <div className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#E4E9E7] bg-white p-8 shadow-sm transition-shadow hover:shadow-[0_4px_20px_-2px_rgba(24,32,38,0.05)]">
                 <FeatureIcon background="bg-[#FFF1E2]" foreground="text-[#FFB86B]" icon={<UserCircleGear aria-hidden="true" className="text-2xl" />} />
                 <h3 className="mb-2 text-xl font-bold text-[#182026]">Tu Equipo</h3>
-                <p className="text-sm text-[#667078]">Gestioná roles, horarios y calculá comisiones automáticamente.</p>
+                <p className="text-sm text-[#667078]">Administrá cuentas, invitaciones y permisos. Las comisiones están pendientes.</p>
               </div>
             </Reveal>
 
@@ -282,9 +282,9 @@ export default function Home() {
               <div className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl bg-[#182026] p-8 text-white shadow-[0_20px_40px_-10px_rgba(24,32,38,0.08)] lg:flex-row lg:p-12">
                 <div className="absolute right-0 top-0 h-96 w-96 rounded-full bg-[#7ED6A5] opacity-10 blur-[100px]" />
                 <div className="relative z-10 mb-8 max-w-lg lg:mb-0">
-                  <div className="mb-6 inline-block rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-semibold text-[#DDF6E8]">Ventas &amp; Reportes</div>
+                  <div className="mb-6 inline-block rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-semibold text-[#DDF6E8]">Ventas y reportes · Pendientes</div>
                   <h3 className="mb-4 text-3xl font-bold">Números claros al instante.</h3>
-                  <p className="text-lg text-gray-300">Registrá ventas en segundos, controlá tus gastos y mirá reportes simples para saber exactamente cuánta plata entra y sale.</p>
+                  <p className="text-lg text-gray-300">La gestión de ventas y los reportes financieros están pendientes. La vista muestra una ilustración del alcance futuro.</p>
                 </div>
                 <div className="relative z-10 w-full rounded-2xl border border-white/10 bg-[#2A3742]/50 p-6 backdrop-blur-sm lg:w-1/2">
                   <div className="mb-6 flex items-center justify-between">
@@ -318,7 +318,7 @@ export default function Home() {
                 borderClass="border-[#DDF6E8]"
                 title="Organizá tu agenda y tu equipo."
                 description="Ideal para barberías, estética, peluquerías, centros médicos y profesionales independientes."
-                items={["Turnos y recordatorios", "Catálogo de servicios", "Gestión de empleados y comisiones"]}
+                items={["Agenda de turnos", "Catálogo de servicios", "Profesionales y accesos del equipo"]}
               >
                 <div className="flex items-center gap-4 rounded-2xl border border-[#E4E9E7] bg-white p-4 shadow-sm">
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F8FAF9] text-xl font-bold">💇‍♀️</div>
@@ -333,9 +333,9 @@ export default function Home() {
               <SolutionCard
                 className="bg-[#E8F0FF]/50"
                 borderClass="border-[#E8F0FF]"
-                title="Vendé y controlá tu stock."
+                title="Herramientas para el comercio."
                 description="Perfecto para showrooms, tiendas físicas, venta por Instagram y pequeños comercios."
-                items={["Inventario y alertas de stock", "Registro rápido de ventas", "Base de datos de clientes"]}
+                items={["Clientes y equipo disponibles", "Productos e inventario pendientes", "Pedidos y ventas pendientes"]}
               >
                 <div className="flex items-center gap-4 rounded-2xl border border-[#E4E9E7] bg-white p-4 shadow-sm">
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F8FAF9] text-xl font-bold">📦</div>
@@ -348,7 +348,7 @@ export default function Home() {
             </Reveal>
           </div>
           <Reveal className="mt-12 text-center">
-            <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E9E7] bg-[#F8FAF9] px-6 py-3 text-sm font-medium text-[#182026]"><span className="text-xl">✨</span> ¿Tu negocio hace las dos cosas? Nuari también. Combina servicios y productos sin problema.</p>
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E9E7] bg-[#F8FAF9] px-6 py-3 text-sm font-medium text-[#182026]"><span className="text-xl">✨</span> La gestión conjunta de servicios y productos está pendiente.</p>
           </Reveal>
         </div>
       </section>

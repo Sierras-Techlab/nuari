@@ -49,7 +49,7 @@ export class ServicesController {
     @Req() request: TenantRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const fields = ['name', 'description', 'durationMinutes', 'pricingType', 'price', 'categoryId', 'sortOrder', 'staffSelectionMode', 'modality', 'active'];
+    const fields = ['name', 'description', 'durationMinutes', 'pricingType', 'price', 'categoryId', 'sortOrder', 'staffSelectionMode', 'modality', 'active', 'publicBookable'];
     if (!fields.some(field => Object.hasOwn(request.body as object, field))) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'Indicá al menos un campo para modificar.');
     }

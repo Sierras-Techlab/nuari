@@ -26,8 +26,11 @@ describe('getWebOrigin', () => {
 });
 
 describe('getApiPort', () => {
-  it('uses port 3001 by default', () => {
-    expect(getApiPort({})).toBe(3001);
+  it('lets the OS assign a port in development and keeps production defaults', () => {
+    expect(getApiPort({})).toBe(0);
+    expect(getApiPort({ PORT: '0' })).toBe(0);
+    expect(getApiPort({ NODE_ENV: 'production' })).toBe(3001);
+    expect(() => getApiPort({ NODE_ENV: 'production', PORT: '0' })).toThrow('PORT');
   });
 
   it('parses a configured port', () => {

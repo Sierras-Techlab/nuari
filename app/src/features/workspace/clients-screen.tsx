@@ -1,220 +1,568 @@
 "use client";
 
-import { AddressBook } from "@phosphor-icons/react/dist/csr/AddressBook";
+import { Archive } from "@phosphor-icons/react/dist/csr/Archive";
+import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { Check } from "@phosphor-icons/react/dist/csr/Check";
+import { Copy } from "@phosphor-icons/react/dist/csr/Copy";
+import { EnvelopeSimple } from "@phosphor-icons/react/dist/csr/EnvelopeSimple";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { Note } from "@phosphor-icons/react/dist/csr/Note";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { Phone } from "@phosphor-icons/react/dist/csr/Phone";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { User } from "@phosphor-icons/react/dist/csr/User";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { Users } from "@phosphor-icons/react/dist/csr/Users";
+import { Warning } from "@phosphor-icons/react/dist/csr/Warning";
+import { X } from "@phosphor-icons/react/dist/csr/X";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { useAccess } from "@/features/access/access-provider";
-import { findCustomerCandidates, listCustomers, readCustomer, addCustomer, saveCustomer } from "@/features/customers/customer-adapter";
-import type { CustomerDTO, CustomerPageDTO, CustomerSummaryDTO } from "@/lib/api/contracts";
-import { CollectionState, FormField, SectionCard, SectionIntro, actionClass, inputClass } from "./section-ui";
+import { addCustomer, findCustomerCandidates, listCustomers, readCustomer, saveCustomer } from "@/features/customers/customer-adapter";
+import type { BusinessType, CreateCustomerInput, CustomerDTO, CustomerPageDTO, CustomerSummaryDTO } from "@/lib/api/contracts";
 
-type CapturedContext = { organizationId: string; userId: string };
 const PAGE_SIZE = 25;
+const filters = { active: "Activos", inactive: "Archivados", all: "Todos" } as const;
+type Status = keyof typeof filters;
+type Panel = { kind: "create" } | { kind: "detail"; id: string };
+const primary = "inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#365E59] px-4 py-2 text-sm! font-medium text-white shadow-xs transition hover:bg-[#2B4D49] disabled:opacity-50";
+const secondary = "inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#DCE5E2] bg-white px-3 py-2 text-sm! font-medium hover:bg-[#F3F7F5] disabled:opacity-40";
+const input = "h-11 w-full rounded-xl border border-[#DCE5E2] bg-white pr-3.5 pl-10 text-sm! placeholder:text-[#86939D] focus:border-[#438C78] focus:outline-none focus:ring-2 focus:ring-[#438C78]/15";
+const heading = "mb-2.5 text-xs font-semibold tracking-wider text-[#64717C] uppercase";
+const warning = "rounded-xl border border-[#EDD39C] bg-[#FEF9EE] p-3.5 text-sm text-[#5C4108]";
+const failure = "rounded-xl bg-[#FDF2F2] p-3 text-sm text-[#B42318] [overflow-wrap:anywhere]";
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+}
+
+function StatusBadge({ active }: { active: boolean }) {
+  return <span className={"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset " +
+    (active ? "bg-[#EBF5F2] text-[#365E59] ring-[#365E59]/15" : "bg-[#F1F4F3] text-[#5A6772] ring-[#182026]/10")}>
+    <span className={"size-1.5 rounded-full " + (active ? "bg-[#438C78]" : "bg-[#8A96A0]")} />
+    {active ? "Activo" : "Archivado"}
+  </span>;
+}
+
+function DirectoryRow({ client, open }: { client: CustomerSummaryDTO; open(): void }) {
+  return <li>
+    <button type="button" onClick={open} aria-haspopup="dialog" aria-label={`Ver ficha de ${client.name}, ${client.active ? "activo" : "archivado"}`}
+      className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-3.5 text-left transition hover:bg-[#F5FAF8] focus-visible:bg-[#EEF6F3] focus-visible:-outline-offset-2 @3xl:grid-cols-[30%_24%_30%_12%_4%] @3xl:items-center @3xl:gap-0 @3xl:px-0">
+      <span className="min-w-0 @3xl:flex @3xl:items-center @3xl:gap-3 @3xl:pr-3 @3xl:pl-5">
+        <span aria-hidden="true" className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-[#EBF5F2] text-xs font-semibold text-[#365E59] @3xl:flex">{initials(client.name)}</span>
+        <span className="flex min-w-0 items-center justify-between gap-2">
+          <span className="truncate text-[15px] font-medium @3xl:text-sm">{client.name}</span>
+          <span className="@3xl:hidden"><StatusBadge active={client.active} /></span>
+        </span>
+        <span className="mt-1.5 block space-y-1 text-xs text-[#5A6772] @3xl:hidden">
+          <span className="flex items-center gap-1.5"><Phone size={14} className="shrink-0" /><span className="truncate">{client.phone || "Sin teléfono"}</span></span>
+          <span className="flex items-center gap-1.5"><EnvelopeSimple size={14} className="shrink-0" /><span className="truncate">{client.email || "Sin correo"}</span></span>
+        </span>
+      </span>
+      <span className="hidden truncate px-3 text-sm text-[#43505B] tabular-nums @3xl:block">{client.phone || "—"}</span>
+      <span className="hidden truncate px-3 text-sm text-[#43505B] @3xl:block">{client.email || "—"}</span>
+      <span className="hidden px-3 @3xl:block"><StatusBadge active={client.active} /></span>
+      <CaretRight size={16} className="mt-1 text-[#8A97A1] group-hover:text-[#365E59] @3xl:mt-0 @3xl:justify-self-center" />
+    </button>
+  </li>;
+}
 
 export function ClientsScreen() {
   const { snapshot, preflight } = useAccess();
-  const organizationId = snapshot?.activeOrganizationId ?? null;
-  const userId = snapshot?.user.id ?? null;
-  const role = snapshot?.memberships.find((member) => member.organization.id === organizationId)?.role;
-  const canManage = role === "OWNER" || role === "ADMIN";
-  const contextRef = useRef<CapturedContext | null>(null);
-  const preflightRef = useRef(preflight);
+  const member = snapshot?.memberships.find(item => item.organization.id === snapshot.activeOrganizationId);
+  if (!snapshot || !member) return null;
+  return <Directory key={`${snapshot.user.id}:${member.organization.id}:${member.role}`}
+    organizationId={member.organization.id} businessType={member.organization.businessType}
+    canManage={member.role === "OWNER" || member.role === "ADMIN"} preflight={preflight} />;
+}
 
+type DirectoryProps = {
+  organizationId: string;
+  businessType: BusinessType;
+  canManage: boolean;
+  preflight(): Promise<void>;
+};
+
+function Directory({ organizationId, businessType, canManage, preflight }: DirectoryProps) {
   const [page, setPage] = useState<CustomerPageDTO | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [queryInput, setQueryInput] = useState("");
+  const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
+  const [status, setStatus] = useState<Status>("active");
   const [offset, setOffset] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<CustomerDTO | null>(null);
-  const [selectedLoading, setSelectedLoading] = useState(false);
-  const [selectedError, setSelectedError] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [notes, setNotes] = useState("");
-  const [editing, setEditing] = useState<CustomerDTO | null>(null);
-  const [candidates, setCandidates] = useState<CustomerSummaryDTO[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [notice, setNotice] = useState("");
+  const newButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const guest = businessType === "HOSPITALITY";
+  const subject = guest ? "huéspedes" : businessType === "COMMERCE" ? "compradores" : "clientes";
+
+  function refresh(nextOffset = 0) {
+    setOffset(nextOffset);
+    setPage(null);
+    setError(null);
+    setRevision(value => value + 1);
+  }
 
   useEffect(() => {
-    contextRef.current = organizationId && userId ? { organizationId, userId } : null;
-    preflightRef.current = preflight;
-  }, [organizationId, userId, preflight]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { setQuery(queryInput.trim()); setOffset(0); setLoading(true); setError(null); }, 250);
-    return () => window.clearTimeout(timer);
-  }, [queryInput]);
-
-  const refresh = useCallback(() => { setLoading(true); setError(null); if (selectedId) setSelectedLoading(true); setRevision((value) => value + 1); }, [selectedId]);
-  const isCurrent = (captured: CapturedContext) => contextRef.current?.organizationId === captured.organizationId && contextRef.current.userId === captured.userId;
-
-  useEffect(() => {
-    const captured = organizationId && userId ? { organizationId, userId } : null;
-    const controller = new AbortController();
-    let active = true;
-    if (!captured) return () => { active = false; controller.abort(); };
-    void (async () => {
-      try {
-        await preflightRef.current();
-        if (!active || !isCurrent(captured)) return;
-        const result = await listCustomers(captured.organizationId, { limit: PAGE_SIZE, offset, status, ...(query ? { q: query } : {}) }, controller.signal);
-        if (!active || !isCurrent(captured)) return;
-        setPage(result);
-      } catch (reason) {
-        if (!active || controller.signal.aborted || !isCurrent(captured)) return;
-        setError(reason instanceof Error ? reason.message : "No se pudieron cargar los clientes.");
-      } finally {
-        if (active && isCurrent(captured)) setLoading(false);
-      }
-    })();
-    return () => { active = false; controller.abort(); };
-  }, [organizationId, userId, offset, status, query, revision]);
-
-  useEffect(() => {
-    const captured = organizationId && userId ? { organizationId, userId } : null;
-    const controller = new AbortController();
-    let active = true;
-    if (!captured || !selectedId) return () => { active = false; controller.abort(); };
-    void (async () => {
-      try {
-        await preflightRef.current();
-        if (!active || !isCurrent(captured)) return;
-        const result = await readCustomer(captured.organizationId, selectedId, controller.signal);
-        if (!active || !isCurrent(captured)) return;
-        setSelected(result);
-      } catch (reason) {
-        if (!active || controller.signal.aborted || !isCurrent(captured)) return;
-        setSelectedError(reason instanceof Error ? reason.message : "No se pudo cargar la ficha.");
-      } finally {
-        if (active && isCurrent(captured)) setSelectedLoading(false);
-      }
-    })();
-    return () => { active = false; controller.abort(); };
-  }, [organizationId, userId, selectedId, revision]);
-
-  useEffect(() => {
-    const captured = organizationId && userId ? { organizationId, userId } : null;
-    const phoneValue = phone.trim();
-    const emailValue = email.trim();
-    if (!captured || (!phoneValue && !emailValue)) return;
-    const controller = new AbortController();
-    let active = true;
+    if (search.trim() === query) return;
     const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          await preflightRef.current();
-          if (!active || !isCurrent(captured)) return;
-          const result = await findCustomerCandidates(captured.organizationId, {
-            ...(phoneValue ? { phone: phoneValue } : {}),
-            ...(emailValue ? { email: emailValue } : {}),
-            ...(editing ? { excludeId: editing.id } : {}),
-          }, controller.signal);
-          if (active && isCurrent(captured)) setCandidates(result.items);
-        } catch { if (active) setCandidates([]); }
-      })();
-    }, 300);
-    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
-  }, [organizationId, userId, phone, email, editing]);
+      setQuery(search.trim());
+      refresh();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, query]);
 
-  function startEditing(customer: CustomerDTO) {
-    setEditing(customer);
-    setName(customer.name);
-    setPhone(customer.phone ?? "");
-    setEmail(customer.email ?? "");
-    setNotes(customer.notes ?? "");
-    setFormError(null);
-    setNotice(null);
-    const form = document.getElementById("nuevo-cliente");
-    if (typeof form?.scrollIntoView === "function") form.scrollIntoView({ behavior: "smooth", block: "start" });
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    listCustomers(organizationId, { limit: PAGE_SIZE, offset, status, ...(query ? { q: query } : {}) }, signal)
+      .then(result => { if (!signal.aborted) setPage(result); })
+      .catch(reason => {
+        if (!signal.aborted) setError(reason instanceof Error ? reason.message : "No se pudieron cargar los clientes.");
+      });
+    return () => controller.abort();
+  }, [organizationId, offset, status, query, revision]);
+
+  useEffect(() => {
+    if (!notice) return;
+    newButton.current?.focus();
+    const timer = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function open(next: Panel) {
+    setNotice("");
+    setPanel(next);
   }
 
-  function resetForm() {
-    setEditing(null); setName(""); setPhone(""); setEmail(""); setNotes(""); setCandidates([]);
+  function clearSearch() {
+    setSearch("");
+    setQuery("");
+    refresh();
+    searchInput.current?.focus();
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const captured = organizationId && userId ? { organizationId, userId } : null;
-    if (!captured) return;
-    setBusy(true); setFormError(null); setNotice(null);
-    try {
-      await preflightRef.current();
-      if (!isCurrent(captured)) return;
-      const input = {
-        name,
-        phone: phone.trim() || null,
-        email: email.trim() || null,
-        ...(canManage ? { notes: notes.trim() || null } : {}),
-      };
-      const saved = editing
-        ? await saveCustomer(captured.organizationId, editing.id, input, editing.version)
-        : await addCustomer(captured.organizationId, input);
-      if (!isCurrent(captured)) return;
-      resetForm();
-      setQueryInput(""); setQuery(""); setStatus("all"); setOffset(0); setLoading(true); setError(null);
-      setSelectedId(saved.id);
-      setSelected(saved); setSelectedLoading(false);
-      setNotice(editing ? "Cambios guardados" : "Cliente agregado");
-      setRevision((value) => value + 1);
-    } catch (reason) {
-      if (!isCurrent(captured)) return;
-      setFormError(reason instanceof Error ? reason.message : "No se pudo guardar el cliente.");
-    } finally { if (isCurrent(captured)) setBusy(false); }
+  function saved(message: string) {
+    setPanel(null);
+    setNotice(message);
+    setSearch("");
+    setQuery("");
+    setStatus("all");
+    refresh();
   }
 
-  async function toggleActive(customer: CustomerDTO) {
-    const captured = organizationId && userId ? { organizationId, userId } : null;
-    if (!captured || !canManage) return;
-    setBusy(true); setSelectedError(null); setNotice(null);
-    try {
-      await preflightRef.current();
-      if (!isCurrent(captured)) return;
-      const updated = await saveCustomer(captured.organizationId, customer.id, { active: !customer.active }, customer.version);
-      if (!isCurrent(captured)) return;
-      setSelected(updated); setNotice(updated.active ? "Cliente reactivado" : "Cliente archivado");
-      setStatus("all"); setLoading(true); setError(null); setRevision((value) => value + 1);
-    } catch (reason) {
-      if (!isCurrent(captured)) return;
-      setSelectedError(reason instanceof Error ? reason.message : "No se pudo actualizar el estado.");
-    } finally { if (isCurrent(captured)) setBusy(false); }
-  }
-
-  const items = page?.items ?? [];
-  const selectedForForm = selected;
-
-  return <div className="space-y-7 pb-12">
-    <SectionIntro label="Turnero / Clientes" title="Cada cliente, más cerca." description="Encontrá sus datos de contacto y mantené la información importante a mano." icon={<AddressBook size={15} weight="duotone" />} tone="blue" />
-    {notice ? <p role="status" className="rounded-xl border border-[#DDF6E8] bg-[#EFFBF4] px-4 py-3 text-sm font-semibold text-[#35645D]">{notice}</p> : null}
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <SectionCard title="Directorio de clientes" detail={`${items.length} ${items.length === 1 ? "cliente" : "clientes"} en esta página`}>
-        <label htmlFor="client-search" className="sr-only">Buscar clientes</label>
-        <div className="relative mb-3"><MagnifyingGlass size={17} aria-hidden="true" className="absolute left-3.5 top-3.5 text-[#9AA7A5]" /><input id="client-search" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="Buscar por nombre o contacto" className={inputClass + " pl-10"} /></div>
-        <label htmlFor="client-status" className="sr-only">Estado de clientes</label>
-        <select id="client-status" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setOffset(0); setLoading(true); setError(null); }} className={inputClass + " mb-5"}>
-          <option value="active">Activos</option><option value="inactive">Archivados</option><option value="all">Todos</option>
-        </select>
-        <CollectionState loading={loading} error={error} empty={!loading && !error && items.length === 0} onRetry={refresh} />
-        {!loading && !error && items.length > 0 ? <ul className="space-y-2">{items.map((item) => <li key={item.id}><button type="button" onClick={() => { setSelectedId(item.id); setSelected(null); setSelectedLoading(true); setSelectedError(null); }} aria-pressed={selectedId === item.id} className="flex w-full items-center gap-3 rounded-xl border border-[#E4E9E7] bg-[#FAFCFB] px-4 py-3 text-left transition-colors hover:border-[#BFD4E8] hover:bg-[#F7FAFF] focus-visible:outline-2 focus-visible:outline-[#5D86D5] aria-pressed:border-[#9FC0EE] aria-pressed:bg-[#F0F5FF]"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#E8F0FF] text-xs font-bold text-[#526B9B]">{item.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span><span className="min-w-0"><strong className="block truncate text-sm text-[#182026]">{item.name}</strong><span className="mt-0.5 block truncate text-xs text-[#667078]">{item.phone || item.email || "Sin contacto"}</span></span>{!item.active ? <span className="ml-auto text-xs text-[#7C8A88]">Archivado</span> : null}</button></li>)}</ul> : null}
-        {page ? <nav aria-label="Páginas de clientes" className="mt-4 flex items-center justify-between"><button type="button" disabled={offset === 0 || loading} onClick={() => { setOffset(Math.max(0, offset - PAGE_SIZE)); setLoading(true); setError(null); }} className="rounded-lg px-3 py-2 text-sm font-semibold text-[#526B9B] disabled:opacity-40">Anterior</button><span className="text-xs text-[#7C8A88]">{Math.floor(offset / PAGE_SIZE) + 1}</span><button type="button" disabled={!page.pageInfo.hasMore || loading} onClick={() => { setOffset(page.pageInfo.nextOffset ?? offset); setLoading(true); setError(null); }} className="rounded-lg px-3 py-2 text-sm font-semibold text-[#526B9B] disabled:opacity-40">Siguiente</button></nav> : null}
-        {page?.pageInfo.windowLimitReached ? <p className="mt-2 text-xs text-[#7C8A88]">Acotá la búsqueda para ver más resultados.</p> : null}
-      </SectionCard>
-      <div className="space-y-5">
-        {selectedLoading ? <SectionCard title="Ficha de cliente"><p role="status" className="text-sm text-[#667078]">Cargando ficha…</p></SectionCard> : null}
-        {selectedError ? <SectionCard title="Ficha de cliente"><p role="alert" className="text-sm text-[#A04439]">{selectedError}</p><button type="button" onClick={() => setRevision((value) => value + 1)} className="mt-3 text-sm font-bold underline">Reintentar</button></SectionCard> : null}
-        {selectedForForm ? <SectionCard title="Ficha de cliente"><div className="flex items-center gap-3 border-b border-[#EEF1EF] pb-4"><span className="flex size-11 items-center justify-center rounded-xl bg-[#E8F0FF] text-[#5D86D5]"><User size={21} /></span><div><p className="text-sm font-bold text-[#182026]">{selectedForForm.name}</p><p className="text-xs text-[#667078]">{selectedForForm.active ? "Activo" : "Archivado"}</p></div></div><dl className="mt-4 space-y-3 text-sm"><div><dt className="text-xs font-bold uppercase tracking-wider text-[#9AA7A5]">Teléfono</dt><dd className="mt-1 text-[#182026]">{selectedForForm.phone || "Sin registrar"}</dd></div><div><dt className="text-xs font-bold uppercase tracking-wider text-[#9AA7A5]">Correo</dt><dd className="mt-1 break-all text-[#182026]">{selectedForForm.email || "Sin registrar"}</dd></div>{canManage && selectedForForm.notes !== undefined ? <div><dt className="text-xs font-bold uppercase tracking-wider text-[#9AA7A5]">Notas</dt><dd className="mt-1 text-[#182026]">{selectedForForm.notes || "Sin notas"}</dd></div> : null}</dl><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => startEditing(selectedForForm)} className={actionClass}>Editar</button>{canManage ? <button type="button" disabled={busy} onClick={() => void toggleActive(selectedForForm)} className="min-h-11 rounded-xl border border-[#DDE5E2] px-4 text-sm font-bold text-[#43505A] disabled:opacity-50">{selectedForForm.active ? "Archivar" : "Reactivar"}</button> : null}</div></SectionCard> : null}
-        <SectionCard id="nuevo-cliente" title={editing ? "Editar cliente" : "Nuevo cliente"} detail="El teléfono y el correo son opcionales."><form onSubmit={submit} className="space-y-4"><FormField label="Nombre" htmlFor="client-name"><input id="client-name" value={name} onChange={(event) => setName(event.target.value)} required placeholder="Nombre y apellido" className={inputClass} /></FormField><FormField label="Teléfono" htmlFor="client-phone"><input id="client-phone" type="tel" value={phone} onChange={(event) => { setPhone(event.target.value); if (!event.target.value.trim() && !email.trim()) setCandidates([]); }} placeholder="Teléfono de contacto" className={inputClass} /></FormField><FormField label="Correo" htmlFor="client-email"><input id="client-email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); if (!phone.trim() && !event.target.value.trim()) setCandidates([]); }} placeholder="Correo electrónico" className={inputClass} /></FormField>{canManage ? <FormField label="Notas internas" htmlFor="client-notes"><textarea id="client-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Opcional" className={inputClass + " h-auto min-h-24 py-3"} /></FormField> : null}{candidates.length > 0 ? <div className="rounded-xl border border-[#FFF1E2] bg-[#FFF7EE] px-3 py-3 text-sm text-[#805B35]"><p className="font-semibold">Posibles coincidencias; podés continuar si son personas distintas.</p><ul className="mt-2 list-inside list-disc">{candidates.map((candidate) => <li key={candidate.id}>{candidate.name}</li>)}</ul></div> : null}{formError ? <p role="alert" className="rounded-xl border border-[#F1D6D0] bg-[#FFF6F3] px-3 py-2 text-sm text-[#A04439]">{formError}</p> : null}<div className="flex gap-2"><button type="submit" disabled={busy} className={actionClass + " w-full"}><Plus size={17} />{busy ? "Guardando…" : editing ? "Guardar cambios" : "Agregar cliente"}</button>{editing ? <button type="button" disabled={busy} onClick={resetForm} className="min-h-11 rounded-xl border border-[#DDE5E2] px-4 text-sm font-bold text-[#43505A]">Cancelar</button> : null}</div></form></SectionCard>
+  const empty = !query && status !== "inactive" && !offset;
+  const add = () => open({ kind: "create" });
+  return <section aria-label="Directorio de clientes" className="@container min-w-0 pb-12 text-[#182026]">
+    <header className="mb-5 flex flex-col gap-3 @xl:flex-row @xl:items-end @xl:justify-between">
+      <div>
+        <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#EBF5F2] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[#365E59]">
+          <Users size={12} weight="bold" /> GESTIÓN / CLIENTES
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">Clientes</h1>
+        <p className="mt-0.5 text-sm text-[#5A6772]">Consultá y actualizá los contactos de tus {subject}.</p>
       </div>
+      <button type="button" ref={newButton} aria-haspopup="dialog" onClick={add} className={primary}>
+        <Plus size={16} weight="bold" /> Nuevo cliente
+      </button>
+    </header>
+    <div className="overflow-hidden rounded-2xl border border-[#E2EAE7] bg-white shadow-[0_1px_3px_rgba(24,32,38,0.04)]">
+      <div className="flex flex-col gap-3 border-b border-[#EDF2F0] p-4 @2xl:flex-row @2xl:items-center @2xl:px-5">
+        <div className="relative min-w-0 flex-1">
+          <MagnifyingGlass size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#788590]" />
+          <input ref={searchInput} type="search" aria-label="Buscar clientes" maxLength={100} value={search}
+            onChange={event => setSearch(event.target.value)} placeholder="Buscar por nombre o contacto"
+            className={input + " bg-[#FAFDFC] pr-10 [&::-webkit-search-cancel-button]:hidden"} />
+          {search && <button type="button" aria-label="Borrar texto de búsqueda" onClick={clearSearch}
+            className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-[#6C7983] hover:bg-[#EDF2F0]">
+            <X size={16} />
+          </button>}
+        </div>
+        <div role="group" aria-label="Filtrar por estado" className="grid grid-cols-3 rounded-xl border border-[#E2EAE7] bg-[#F4F8F6] p-1">
+          {(Object.keys(filters) as Status[]).map(value => <button key={value} type="button" aria-pressed={value === status}
+            onClick={() => { if (value !== status) { setStatus(value); refresh(); } }}
+            className="min-h-[34px] rounded-lg px-1 py-1.5 text-xs! font-medium text-[#5A6772] hover:text-[#182026] aria-pressed:bg-white aria-pressed:text-[#365E59] aria-pressed:shadow-xs @sm:px-3">
+            {filters[value]}
+          </button>)}
+        </div>
+      </div>
+      {error ? <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
+        <Warning size={48} className="mb-3 rounded-2xl bg-[#FDF2F2] p-3 text-[#B42318]" />
+        <h2 className="font-semibold">No pudimos cargar los clientes</h2>
+        <p className="mt-1 text-sm text-[#5A6772] [overflow-wrap:anywhere]">{error}</p>
+        <button type="button" onClick={() => refresh(offset)} className={secondary + " mt-5"}><ArrowsClockwise size={16} /> Reintentar</button>
+      </div> : !page ? <div role="status" className="space-y-3 p-4">
+        <span className="sr-only">Cargando clientes…</span>
+        {[1, 2, 3, 4].map(row => <div key={row} className="flex items-center gap-3 rounded-xl border border-[#EEF3F1] p-3 motion-safe:animate-pulse">
+          <span className="size-9 shrink-0 rounded-full bg-[#E8EFED]" />
+          <span className="h-4 w-36 rounded bg-[#E8EFED]" />
+          <span className="ml-auto h-5 w-16 rounded-full bg-[#E8EFED]" />
+        </div>)}
+      </div> : page.items.length === 0 ? <div className="flex flex-col items-center px-6 py-14 text-center">
+        {empty ? <Users size={48} className="mb-3 rounded-2xl bg-[#EBF5F2] p-3 text-[#365E59]" /> :
+          <MagnifyingGlass size={48} className="mb-3 rounded-2xl bg-[#F2F6F5] p-3 text-[#5A6772]" />}
+        <h2 className="font-semibold">{empty ? `Todavía no tenés ${guest ? "huéspedes" : "clientes"} registrados` :
+          query ? "No encontramos coincidencias" : status === "inactive" ? "No hay clientes archivados" : "No hay clientes en esta página"}</h2>
+        <p className="mt-1 max-w-sm text-sm text-[#5A6772]">{empty ? "Cuando agregues tu primer contacto, vas a poder buscarlo y actualizar sus datos desde acá." :
+          "Probá con otro nombre, teléfono o correo, o cambiá el filtro de estado."}</p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {empty && <button type="button" onClick={add} className={primary}><Plus size={16} /> Agregar primer cliente</button>}
+          {query && <button type="button" onClick={clearSearch} className={secondary}>Limpiar búsqueda</button>}
+          {status === "inactive" && <button type="button" onClick={() => { setStatus("all"); refresh(); }} className={secondary}>Ver todos</button>}
+        </div>
+      </div> : <>
+        <div aria-hidden="true" className="hidden grid-cols-[30%_24%_30%_12%_4%] border-b border-[#EDF2F0] bg-[#FAFDFC] py-3 text-[11px] font-semibold tracking-wider text-[#64717C] uppercase @3xl:grid">
+          <span className="pl-5">Nombre</span><span className="px-3">Teléfono</span><span className="px-3">Correo</span><span className="px-3">Estado</span>
+        </div>
+        <ul className="divide-y divide-[#F0F4F2]">
+          {page.items.map(client => <DirectoryRow key={client.id} client={client} open={() => open({ kind: "detail", id: client.id })} />)}
+        </ul>
+      </>}
+      {page && (page.items.length > 0 || offset > 0) && <nav aria-label="Páginas de clientes" className="flex items-center justify-between gap-1 border-t border-[#EDF2F0] bg-[#FAFDFC] px-2 py-3 @sm:px-5">
+        <button type="button" aria-label="Anterior" disabled={!offset} onClick={() => refresh(Math.max(0, offset - PAGE_SIZE))} className={secondary}>
+          <CaretLeft size={14} /><span className="hidden @sm:inline">Anterior</span>
+        </button>
+        <p className="text-center text-xs text-[#5A6772]"><strong className="font-semibold text-[#182026]">Página {Math.floor(offset / PAGE_SIZE) + 1}</strong>
+          <span className="block @sm:inline"><span className="hidden @sm:inline"> · </span>{page.items.length} en esta página</span>
+        </p>
+        <button type="button" aria-label="Siguiente" disabled={!page.pageInfo.hasMore || page.pageInfo.nextOffset === null}
+          onClick={() => { if (page.pageInfo.nextOffset !== null) refresh(page.pageInfo.nextOffset); }} className={secondary}>
+          <span className="hidden @sm:inline">Siguiente</span><CaretRight size={14} />
+        </button>
+      </nav>}
+      {page?.pageInfo.windowLimitReached && <p className="p-3 text-center text-xs text-[#5A6772]">Acotá la búsqueda para ver más resultados.</p>}
+    </div>
+    {notice && <p role="status" className="fixed inset-x-4 bottom-20 z-30 mx-auto flex w-fit items-center gap-2 rounded-xl bg-[#182026] px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-6">
+      <Check weight="bold" className="text-[#65BFA5]" /> {notice}
+    </p>}
+    {panel && <CustomerPanel {...{ organizationId, businessType, canManage, preflight, panel, saved }}
+      close={() => setPanel(null)} fallbackFocus={newButton} />}
+  </section>;
+}
+
+type PanelProps = DirectoryProps & {
+  panel: Panel;
+  saved(message: string): void;
+  close(): void;
+  fallbackFocus: React.RefObject<HTMLButtonElement | null>;
+};
+
+function CustomerPanel({ organizationId, businessType, canManage, preflight, panel, saved, close, fallbackFocus }: PanelProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const mounted = useRef(false);
+  const [editing, setEditing] = useState<CustomerDTO | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<CustomerDTO | null>(null);
+  const [readError, setReadError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const hasForm = panel.kind === "create" || editing !== null;
+  const showForm = hasForm && !reviewId;
+  const detailId = reviewId ?? (panel.kind === "detail" ? panel.id : null);
+
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    const opener = document.activeElement;
+    const fallback = fallbackFocus.current;
+    mounted.current = true;
+    element.showModal();
+    return () => {
+      mounted.current = false;
+      element.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      else fallback?.focus();
+    };
+  }, [fallbackFocus]);
+
+  useLayoutEffect(() => {
+    const focus = showForm ? "#client-name" : "#client-edit";
+    const element = dialog.current;
+    (element?.querySelector<HTMLElement>(focus) ?? element?.querySelector<HTMLElement>("#client-close"))?.focus();
+  }, [showForm]);
+
+  useEffect(() => {
+    if (!detailId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    readCustomer(organizationId, detailId, signal)
+      .then(result => { if (!signal.aborted) setCustomer(result); })
+      .catch(reason => {
+        if (!signal.aborted) setReadError(reason instanceof Error ? reason.message : "No se pudo cargar la ficha.");
+      });
+    return () => controller.abort();
+  }, [organizationId, detailId, retry]);
+
+  function back() {
+    if (busy) return;
+    setError("");
+    if (reviewId) {
+      setReviewId(null);
+      setReadError("");
+      setCustomer(editing);
+    } else if (editing) {
+      setEditing(null);
+    } else close();
+  }
+
+  async function mutate(input: CreateCustomerInput | { active: boolean }) {
+    if (busy) return;
+    const changingStatus = "active" in input;
+    const target = changingStatus ? customer : editing;
+    if (changingStatus && (!canManage || !target)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await preflight();
+      if (!mounted.current) return;
+      if (target) await saveCustomer(organizationId, target.id, input, target.version);
+      else if ("name" in input) await addCustomer(organizationId, input);
+      if (!mounted.current) return;
+      saved(changingStatus ? (input.active ? "Cliente reactivado" : "Cliente archivado") :
+        editing ? "Cambios guardados" : "Cliente agregado");
+    } catch (reason) {
+      if (mounted.current) setError(reason instanceof Error ? reason.message : "No se pudo guardar el cliente.");
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  return <dialog ref={dialog} aria-labelledby="client-title" onCancel={event => { event.preventDefault(); back(); }}
+    onClick={event => { if (event.target === event.currentTarget) back(); }}
+    className={"fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-none bg-white p-0 text-[#182026] shadow-2xl backdrop:bg-[#182026]/35 backdrop:backdrop-blur-[1px] " +
+      (showForm ? "sm:max-w-[440px]" : "sm:max-w-[420px]")}>
+    <div className="flex h-full flex-col">
+      <header className="flex max-h-[30dvh] shrink-0 items-start justify-between gap-3 overflow-y-auto border-b border-[#EDF2F0] px-5 py-4">
+        {!showForm && customer && <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#EBF5F2] text-sm font-semibold text-[#365E59]">{initials(customer.name)}</span>}
+        <div className="min-w-0 flex-1">
+          <h2 id="client-title" className="text-lg font-semibold [overflow-wrap:anywhere]">
+            {showForm ? editing ? "Editar cliente" : "Nuevo cliente" : customer?.name ?? "Ficha de cliente"}
+          </h2>
+          {showForm ? <p className="mt-0.5 text-xs text-[#5A6772]">El teléfono y el correo son opcionales.</p> :
+            customer && <div className="mt-1"><StatusBadge active={customer.active} /></div>}
+        </div>
+        <button type="button" id="client-close" aria-label={showForm ? "Cerrar formulario" : reviewId ? "Volver al formulario" : "Volver al directorio"}
+          disabled={busy} onClick={back} className="grid size-9 shrink-0 place-items-center rounded-xl text-[#5A6772] hover:bg-[#F2F6F5]">
+          <X size={18} weight="bold" />
+        </button>
+      </header>
+      {hasForm && <CustomerForm {...{ organizationId, businessType, canManage, editing, busy, error }}
+        hidden={!showForm} cancel={back} submit={mutate} review={id => {
+          setCustomer(null);
+          setReadError("");
+          setReviewId(id);
+        }} />}
+      {!showForm && (readError ? <div role="alert" className="m-5">
+        <p className={failure}>{readError}</p>
+        <button type="button" className={secondary + " mt-3"} onClick={() => { setReadError(""); setRetry(value => value + 1); }}>Reintentar</button>
+      </div> : !customer ? <p role="status" className="p-5 text-sm text-[#5A6772]">Cargando ficha…</p> :
+        <CustomerDetail {...{ customer, canManage, busy, error }} reviewing={!!reviewId}
+          edit={() => { setError(""); setEditing(customer); }}
+          toggle={() => mutate({ active: !customer.active })} />)}
+    </div>
+  </dialog>;
+}
+
+function Contact({ label, value, icon }: { label: string; value: string | null; icon: ReactNode }) {
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  async function copy() {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback("Copiado");
+    } catch {
+      setFeedback("No se pudo copiar");
+    }
+  }
+
+  return <div className="flex items-center gap-2.5 px-3.5 py-3">
+    {icon}
+    <div className="min-w-0 flex-1">
+      <p className="text-[11px] font-medium text-[#6C7983]">{label}</p>
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">{value || "No registrado"}</p>
+    </div>
+    {value && <button type="button" aria-label={`Copiar ${label.toLowerCase()}`} onClick={copy}
+      className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs! font-medium text-[#365E59] hover:bg-[#EBF5F2]">
+      {feedback === "Copiado" ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+      <span aria-live="polite">{feedback || "Copiar"}</span>
+    </button>}
+  </div>;
+}
+
+function CustomerDetail({ customer, canManage, busy, error, reviewing, edit, toggle }: {
+  customer: CustomerDTO;
+  canManage: boolean;
+  busy: boolean;
+  error: string;
+  reviewing: boolean;
+  edit(): void;
+  toggle(): void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const { active } = customer;
+  const icon = "shrink-0 text-[#438C78]";
+  return <>
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+      <section>
+        <h3 className={heading}>Contacto</h3>
+        <div className="divide-y divide-[#F0F4F2] rounded-xl border border-[#E6ECEA] bg-[#FAFDFC]">
+          <Contact label="Teléfono" value={customer.phone} icon={<Phone size={17} weight="duotone" className={icon} />} />
+          <Contact label="Correo" value={customer.email} icon={<EnvelopeSimple size={17} weight="duotone" className={icon} />} />
+        </div>
+      </section>
+      {canManage && <section>
+        <h3 className={heading}>Notas internas</h3>
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#E6ECEA] bg-[#FAFDFC] px-3.5 py-3 text-sm leading-relaxed text-[#2C3740]">
+          <Note size={17} weight="duotone" className={icon + " mt-0.5"} />
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{customer.notes || "Sin notas"}</p>
+        </div>
+      </section>}
+      {confirming && <div className={warning}>
+        <p className="font-semibold">¿{active ? "Archivar" : "Reactivar"} este cliente?</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#7A5A16]">{active ?
+          "Podrás consultarlo o reactivarlo desde «Archivados»." : "Volverá a figurar en «Activos»."}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={busy} className={primary} onClick={toggle}>
+            {busy ? "Guardando…" : active ? "Sí, archivar" : "Sí, reactivar"}
+          </button>
+          <button type="button" disabled={busy} className={secondary} onClick={() => setConfirming(false)}>Cancelar</button>
+        </div>
+      </div>}
+      {error && <p role="alert" className={failure}>{error}</p>}
+    </div>
+    {!reviewing && <footer className="flex shrink-0 flex-col gap-2 border-t border-[#EDF2F0] bg-[#FAFDFC] px-5 py-4 sm:flex-row">
+      <button id="client-edit" type="button" disabled={busy} onClick={edit} className={primary + " flex-1"}>
+        <PencilSimple size={16} weight="bold" /> Editar ficha
+      </button>
+      {canManage && <button type="button" disabled={busy} onClick={() => setConfirming(true)} className={secondary}>
+        {active ? <Archive size={16} /> : <ArrowCounterClockwise size={16} />} {active ? "Archivar" : "Reactivar"}
+      </button>}
+    </footer>}
+  </>;
+}
+
+function Field({ id, label, icon, children }: { id: string; label: string; icon?: ReactNode; children: ReactNode }) {
+  return <div>
+    <label htmlFor={id} className="mb-1.5 flex items-center gap-1 text-sm font-medium">
+      {label}
+      <span aria-hidden="true" className={id === "client-name" ? "text-[#438C78]" : "ml-auto text-xs font-normal text-[#6C7983]"}>
+        {id === "client-name" ? "*" : "Opcional"}
+      </span>
+    </label>
+    <div className="relative">
+      {icon && <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#808E98]">{icon}</span>}
+      {children}
     </div>
   </div>;
+}
+
+function CustomerForm({ organizationId, businessType, canManage, editing, busy, error, hidden, cancel, submit, review }: {
+  organizationId: string;
+  businessType: BusinessType;
+  canManage: boolean;
+  editing: CustomerDTO | null;
+  busy: boolean;
+  error: string;
+  hidden: boolean;
+  cancel(): void;
+  submit(input: CreateCustomerInput): void;
+  review(id: string): void;
+}) {
+  const [name, setName] = useState(editing?.name ?? "");
+  const [phone, setPhone] = useState(editing?.phone ?? "");
+  const [email, setEmail] = useState(editing?.email ?? "");
+  const [notes, setNotes] = useState(editing?.notes ?? "");
+  const [candidates, setCandidates] = useState<CustomerSummaryDTO[]>([]);
+  const [nameError, setNameError] = useState(false);
+  const [emailError, setEmailError] = useState(false);
+
+  useEffect(() => {
+    if (!phone.trim() && !email.trim()) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(() => {
+      findCustomerCandidates(organizationId, {
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
+        ...(email.trim() ? { email: email.trim() } : {}),
+        ...(editing ? { excludeId: editing.id } : {}),
+      }, signal).then(result => { if (!signal.aborted) setCandidates(result.items); })
+        .catch(() => { if (!signal.aborted) setCandidates([]); });
+    }, 300);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [organizationId, phone, email, editing]);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const emailField = event.currentTarget.querySelector<HTMLInputElement>("#client-email")!;
+    setNameError(!name.trim());
+    setEmailError(!emailField.validity.valid);
+    if (!name.trim() || !emailField.validity.valid) {
+      if (!name.trim()) event.currentTarget.querySelector<HTMLInputElement>("#client-name")?.focus();
+      else emailField.focus();
+      return;
+    }
+    submit({
+      name: name.trim(), phone: phone.trim() || null, email: email.trim() || null,
+      ...(canManage ? { notes: notes.trim() || null } : {}),
+    });
+  }
+
+  return <form hidden={hidden} onSubmit={handleSubmit} noValidate className={"min-h-0 flex-1 flex-col " + (hidden ? "hidden" : "flex")}>
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+      <Field id="client-name" label="Nombre" icon={<User size={16} />}>
+        <input id="client-name" aria-label="Nombre" required maxLength={150} value={name} disabled={busy} aria-invalid={nameError}
+          onChange={event => { setName(event.target.value); setNameError(false); }}
+          placeholder="Nombre y apellido" className={input + " aria-invalid:border-[#D92D20]"} />
+      </Field>
+      {nameError && <p role="alert" className="text-xs text-[#B42318]">Ingresá el nombre del cliente.</p>}
+      <Field id="client-phone" label="Teléfono" icon={<Phone size={16} />}>
+        <input id="client-phone" aria-label="Teléfono" type="tel" maxLength={30} value={phone} disabled={busy}
+          onChange={event => { setPhone(event.target.value); setCandidates([]); }}
+          placeholder="Teléfono de contacto" className={input} />
+      </Field>
+      <Field id="client-email" label="Correo" icon={<EnvelopeSimple size={16} />}>
+        <input id="client-email" aria-label="Correo" type="email" maxLength={254} value={email} disabled={busy} aria-invalid={emailError}
+          onChange={event => { setEmail(event.target.value); setEmailError(false); setCandidates([]); }}
+          placeholder="Correo electrónico" className={input + " aria-invalid:border-[#D92D20]"} />
+      </Field>
+      {emailError && <p role="alert" className="text-xs text-[#B42318]">Ingresá un correo válido.</p>}
+      {canManage && <Field id="client-notes" label="Notas internas">
+        <textarea id="client-notes" aria-label="Notas internas" rows={3} maxLength={4000} value={notes} disabled={busy}
+          onChange={event => setNotes(event.target.value)}
+          placeholder={businessType === "HOSPITALITY" ? "Opcional. Ej.: prefiere habitación silenciosa." : "Opcional"}
+          className={input + " h-auto resize-none pl-3.5! py-2.5"} />
+      </Field>}
+      {candidates.length > 0 && <div role="status" className={warning}>
+        <p className="flex items-center gap-2 font-semibold"><Warning size={18} weight="fill" className="text-[#B97A00]" /> Posibles coincidencias</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#7A5A16]">Revisá si es la misma persona o guardá igualmente.</p>
+        <ul className="mt-2 space-y-1.5">
+          {candidates.map(candidate => <li key={candidate.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-2 text-xs">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{candidate.name}</p>
+              <p className="truncate text-[#5A6772]">{candidate.phone || candidate.email}</p>
+            </div>
+            <button type="button" className="shrink-0 text-xs! font-semibold text-[#365E59] underline" disabled={busy} onClick={() => review(candidate.id)}>Ver ficha</button>
+          </li>)}
+        </ul>
+      </div>}
+      {error && <p role="alert" className={failure}>{error}</p>}
+    </div>
+    <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[#EDF2F0] bg-[#FAFDFC] px-5 py-4">
+      <button type="button" disabled={busy} onClick={cancel} className={secondary}>Cancelar</button>
+      <button type="submit" disabled={busy} className={primary}>
+        {busy ? "Guardando…" : candidates.length ? "Guardar igualmente" : editing ? "Guardar cambios" : "Agregar cliente"}
+      </button>
+    </footer>
+  </form>;
 }

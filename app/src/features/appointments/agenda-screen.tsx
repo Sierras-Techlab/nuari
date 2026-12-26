@@ -8,11 +8,13 @@ import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { Funnel } from "@phosphor-icons/react/dist/csr/Funnel";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states/page-states";
+import { ErrorState, LoadingState } from "@/components/states/page-states";
 import type { AppointmentDTO, OrganizationRole } from "@/lib/api/contracts";
 import { ApiError } from "@/lib/api/errors";
-import { addDate, loadAgendaAppointments, loadAgendaSetup, localDateLabel, localDateTime, localMinute } from "./agenda-data";
+import { addDate, loadAgendaAppointments, loadAgendaSetup, localDateLabel, localDateTime, localMinute, type AgendaSetup } from "./agenda-data";
 import { AgendaPanel } from "./agenda-panel";
+import { AgendaSettings } from "./agenda-settings";
+import Link from "next/link";
 import styles from "./agenda.module.css";
 
 type Mode = "DAY" | "WEEK";
@@ -20,47 +22,68 @@ type PanelState = { mode: "new" } | { mode: "detail" | "reschedule" | "cancel-co
 const hourHeight = 80;
 
 export function AgendaScreen() {
-  const { snapshot, preflight } = useAccess();
+  const { snapshot } = useAccess();
+  return <AgendaContent key={`${snapshot?.user.id ?? ""}:${snapshot?.activeOrganizationId ?? ""}`} />;
+}
+
+function AgendaContent() {
+  const { snapshot } = useAccess();
   const organizationId = snapshot?.activeOrganizationId ?? null;
   const userId = snapshot?.user.id ?? null;
+  const organization = snapshot?.memberships.find((member) => member.organization.id === organizationId)?.organization;
+  const timeZone = organization?.timezone;
+  const slug = organization?.slug;
   const role: OrganizationRole = snapshot?.memberships.find((member) => member.organization.id === organizationId)?.role ?? "EMPLOYEE";
   const contextRef = useRef<{ organizationId: string; userId: string } | null>(null);
-  const preflightRef = useRef(preflight);
-  const [setup, setSetup] = useState<Awaited<ReturnType<typeof loadAgendaSetup>> | null>(null);
+  const [setup, setSetup] = useState<AgendaSetup | null>(() => organization?.timezone ? {
+    services: [], staff: [], calendars: [], slotStepMinutes: 15, timeZone: organization.timezone,
+    publicBookingEnabled: false, settingsVersion: 0, slug: organization.slug,
+  } : null);
   const [appointments, setAppointments] = useState<AppointmentDTO[]>([]);
-  const [date, setDate] = useState(() => todayDate());
+  const [date, setDate] = useState(() => todayDate(organization?.timezone));
   const [mode, setMode] = useState<Mode>("DAY");
   const [staffFilter, setStaffFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [hasLoadedAppointments, setHasLoadedAppointments] = useState(false);
   const [setupLoading, setSetupLoading] = useState(true);
+  const [servicesReady, setServicesReady] = useState(false);
+  const [staffReady, setStaffReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [setupRevision, setSetupRevision] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
   const contextRetries = useRef(0);
-  const dateInitialized = useRef(false);
+  const dateInitialized = useRef(Boolean(organization?.timezone));
 
-  useEffect(() => { contextRef.current = organizationId && userId ? { organizationId, userId } : null; preflightRef.current = preflight; }, [organizationId, userId, preflight]);
+  useEffect(() => { contextRef.current = organizationId && userId ? { organizationId, userId } : null; }, [organizationId, userId]);
   const isCurrent = (context: { organizationId: string; userId: string }) => contextRef.current?.organizationId === context.organizationId && contextRef.current.userId === context.userId;
 
   useEffect(() => {
     const context = organizationId && userId ? { organizationId, userId } : null;
     const controller = new AbortController();
     let active = true;
-    if (!context) return () => { active = false; controller.abort(); };
+    if (!context || !timeZone || !slug) return () => { active = false; controller.abort(); };
     void (async () => {
       try {
-        await preflightRef.current();
+        await Promise.resolve();
         if (!active || !isCurrent(context)) return;
-        const result = await loadAgendaSetup(context.organizationId, controller.signal);
-        if (active && isCurrent(context)) { setSetup(result); if (!dateInitialized.current) { setDate(todayDate(result.timeZone)); dateInitialized.current = true; } }
-      } catch (reason) { if (active && !controller.signal.aborted && isCurrent(context)) setError(errorMessage(reason)); }
+        const result = await loadAgendaSetup(context.organizationId, controller.signal, { timezone: timeZone, slug }, (part) => {
+          if (active && isCurrent(context)) {
+            setSetup((current) => current ? { ...current, ...part } : current);
+            if (part.services) setServicesReady(true);
+            if (part.staff) setStaffReady(true);
+          }
+        });
+        if (active && isCurrent(context)) { setSetup(result); setServicesReady(true); setStaffReady(true); if (!dateInitialized.current) { setDate(todayDate(result.timeZone)); dateInitialized.current = true; } }
+      } catch (reason) { if (active && !controller.signal.aborted && isCurrent(context)) setSetupError(errorMessage(reason)); }
       finally { if (active && isCurrent(context)) setSetupLoading(false); }
     })();
     return () => { active = false; controller.abort(); };
-  }, [organizationId, userId, setupRevision]);
+  }, [organizationId, userId, timeZone, slug, setupRevision]);
 
   const range = useMemo(() => {
     if (mode === "DAY") return { fromDate: date, toDate: addDate(date, 1), days: [date] };
@@ -75,10 +98,10 @@ export function AgendaScreen() {
     if (!context) return () => { active = false; controller.abort(); };
     void (async () => {
       try {
-        await preflightRef.current();
+        await Promise.resolve();
         if (!active || !isCurrent(context)) return;
         const result = await loadAgendaAppointments(context.organizationId, { fromDate: range.fromDate, toDate: range.toDate }, controller.signal);
-        if (active && isCurrent(context)) { setAppointments(result); contextRetries.current = 0; }
+        if (active && isCurrent(context)) { setAppointments(result); setHasLoadedAppointments(true); contextRetries.current = 0; }
       } catch (reason) {
         if (!active || controller.signal.aborted || !isCurrent(context)) return;
         if (reason instanceof ApiError && reason.code === "CONTEXT_CHANGED" && contextRetries.current === 0) { contextRetries.current = 1; setRevision((value) => value + 1); return; }
@@ -95,35 +118,52 @@ export function AgendaScreen() {
   }, []);
 
   function navigate(amount: number) { setLoading(true); setError(null); setDate(addDate(date, amount * (mode === "DAY" ? 1 : 7))); setNotice(null); }
-  function changeDate(value: string) { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && validDate(value)) { setLoading(true); setError(null); setDate(value); setNotice(null); } }
+  function changeDate(value: string) { if (value !== date && /^\d{4}-\d{2}-\d{2}$/.test(value) && validDate(value)) { setLoading(true); setError(null); setDate(value); setNotice(null); } }
   function changeMode(next: Mode) { if (next !== mode) { setLoading(true); setError(null); setMode(next); } }
-  function retry() { setError(null); setLoading(true); setSetupLoading(true); setSetupRevision((value) => value + 1); setRevision((value) => value + 1); }
-  const calendarColumns = mode === "DAY" ? dayColumns(setup, staffFilter).map((column) => ({ ...column, date })) : range.days.map((day) => ({ id: day, label: localDateLabel(day, { weekday: "short", day: "numeric" }), staffMemberId: null as string | null, date: day }));
+  function retry() { setError(null); setSetupError(null); setLoading(true); setSetupLoading(true); setServicesReady(false); setStaffReady(false); setSetupRevision((value) => value + 1); setRevision((value) => value + 1); }
+  function refreshSetup() { setSetupError(null); setSetupLoading(true); setSetupRevision((value) => value + 1); }
+  const calendarColumns = mode === "DAY" ? dayColumns(setup, appointments, staffFilter).map((column) => ({ ...column, date })) : range.days.map((day) => ({ id: day, label: localDateLabel(day, { weekday: "short", day: "numeric" }), staffMemberId: null as string | null, date: day }));
   const timeRange = computeTimeRange(setup, visible);
-  const canCreate = !loading && !!setup && (!!setup.services.length) && !error;
+  const canCreate = !loading && servicesReady && !!setup && setup.services.some(service => service.staffSelectionMode === "NO_ASSIGNMENT" || (staffReady && setup.staff.length > 0)) && !error;
 
   return <main className={`${styles.agenda} flex min-h-[calc(100vh-5rem)] flex-col bg-[#F8FAF9] text-[#182026]`}>
     <header className="z-20 flex shrink-0 flex-col gap-4 border-b border-[#E4E9E7] bg-white px-4 py-4 shadow-sm md:px-7 md:py-5">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><h1 className="text-2xl font-bold tracking-tight">Agenda</h1><span aria-hidden="true" className="hidden h-6 w-px bg-[#E4E9E7] sm:block" />
-          <div className="flex items-center gap-3"><div className="flex items-center rounded-xl border border-[#E4E9E7] p-1"><button type="button" aria-label={mode === "DAY" ? "Día anterior" : "Semana anterior"} onClick={() => navigate(-1)} className="rounded-lg p-2 text-[#667078] hover:bg-[#F8FAF9]"><CaretLeft size={17} /></button><button type="button" onClick={() => { setDate(todayDate()); setNotice(null); }} className="rounded-lg px-3 py-1.5 text-sm font-semibold hover:bg-[#F8FAF9]">Hoy</button><button type="button" aria-label={mode === "DAY" ? "Día siguiente" : "Semana siguiente"} onClick={() => navigate(1)} className="rounded-lg p-2 text-[#667078] hover:bg-[#F8FAF9]"><CaretRight size={17} /></button></div>
+          <div className="flex items-center gap-3"><div className="flex items-center rounded-xl border border-[#E4E9E7] p-1"><button type="button" aria-label={mode === "DAY" ? "Día anterior" : "Semana anterior"} onClick={() => navigate(-1)} className="rounded-lg p-2 text-[#667078] hover:bg-[#F8FAF9]"><CaretLeft size={17} /></button><button type="button" onClick={() => { changeDate(todayDate(setup?.timeZone)); }} className="rounded-lg px-3 py-1.5 text-sm font-semibold hover:bg-[#F8FAF9]">Hoy</button><button type="button" aria-label={mode === "DAY" ? "Día siguiente" : "Semana siguiente"} onClick={() => navigate(1)} className="rounded-lg p-2 text-[#667078] hover:bg-[#F8FAF9]"><CaretRight size={17} /></button></div>
             <label className="sr-only" htmlFor="agenda-date">Fecha de agenda</label><input id="agenda-date" type="date" value={date} onChange={(event) => changeDate(event.target.value)} className="max-w-[160px] rounded-lg border border-[#E4E9E7] bg-[#F8FAF9] px-2 py-2 text-sm font-semibold" />
             <span className="hidden text-sm font-bold capitalize text-[#182026] lg:block">{mode === "DAY" ? localDateLabel(date) : `${localDateLabel(range.fromDate, { day: "numeric", month: "short" })} – ${localDateLabel(addDate(range.toDate, -1), { day: "numeric", month: "short", year: "numeric" })}`}</span>
           </div>
         </div>
-        <div className="flex items-center gap-3"><div role="group" aria-label="Vista de agenda" className="flex shrink-0 rounded-xl border border-[#E4E9E7] bg-white p-1"><button type="button" aria-pressed={mode === "DAY"} onClick={() => changeMode("DAY")} className={modeButton(mode === "DAY")}>Día</button><button type="button" aria-pressed={mode === "WEEK"} onClick={() => changeMode("WEEK")} className={modeButton(mode === "WEEK")}>Semana</button></div><Button onClick={() => { setNotice(null); setPanel({ mode: "new" }); }} disabled={!canCreate} className="ml-auto shrink-0 bg-[#182026] text-white hover:bg-[#2A3742]"><Plus size={17} weight="bold" /><span className="hidden sm:inline">Nuevo turno</span></Button></div>
+<div className="flex flex-wrap items-center gap-3"><div role="group" aria-label="Vista de agenda" className="flex shrink-0 rounded-xl border border-[#E4E9E7] bg-white p-1"><button type="button" aria-pressed={mode === "DAY"} onClick={() => changeMode("DAY")} className={modeButton(mode === "DAY")}>Día</button><button type="button" aria-pressed={mode === "WEEK"} onClick={() => changeMode("WEEK")} className={modeButton(mode === "WEEK")}>Semana</button></div>{role !== "EMPLOYEE" ? <Button variant="outline" disabled={setupLoading || !!setupError} onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen}>Configurar agenda</Button> : null}<Button onClick={() => { setNotice(null); setPanel({ mode: "new" }); }} disabled={!canCreate} className="ml-auto shrink-0 bg-[#182026] text-white hover:bg-[#2A3742]"><Plus size={17} weight="bold" /><span>Nuevo turno</span></Button></div>
       </div>
-      <div className="flex items-center gap-3 overflow-x-auto pb-1"><div className="relative shrink-0"><Funnel size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667078]" /><label className="sr-only" htmlFor="agenda-staff-filter">Filtrar profesional</label><select id="agenda-staff-filter" value={staffFilter} onChange={(event) => setStaffFilter(event.target.value)} className="min-w-48 rounded-xl border border-[#E4E9E7] bg-white py-2 pl-9 pr-3 text-sm"><option value="">Todos los profesionales</option>{setup?.staff.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div><label className="sr-only" htmlFor="agenda-status-filter">Filtrar estado</label><select id="agenda-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="min-w-36 rounded-xl border border-[#E4E9E7] bg-white px-3 py-2 text-sm"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmados</option><option value="COMPLETED">Completados</option><option value="CANCELLED">Cancelados</option><option value="NO_SHOW">Ausencias</option></select><span className="ml-auto hidden items-center gap-1 text-xs text-[#667078] md:flex"><Clock size={14} /> {setup ? `${setup.slotStepMinutes} min · ${setup.timeZone}` : ""}</span></div>
+      <div className="flex flex-wrap items-center gap-3">
+        <details className="rounded-xl border border-[#E4E9E7] bg-white px-3 py-2">
+          <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><Funnel size={16} /> Filtros</summary>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <label className="text-xs font-semibold">Profesional<select aria-label="Filtrar profesional" value={staffFilter} onChange={(event) => setStaffFilter(event.target.value)} className="mt-1 block rounded-lg border border-[#E4E9E7] px-3 py-2 text-sm"><option value="">Todos los profesionales</option>{setup?.staff.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+            <label className="text-xs font-semibold">Estado<select aria-label="Filtrar estado" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="mt-1 block rounded-lg border border-[#E4E9E7] px-3 py-2 text-sm"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmados</option><option value="COMPLETED">Completados</option><option value="CANCELLED">Cancelados</option><option value="NO_SHOW">Ausencias</option></select></label>
+          </div>
+        </details>
+        {staffFilter || statusFilter ? <button type="button" onClick={() => { setStaffFilter(""); setStatusFilter(""); }} className="text-sm font-semibold text-[#35645D] underline">Limpiar filtros</button> : null}
+        {staffFilter ? <span className="text-xs text-[#536068]">{setup?.staff.find((person) => person.id === staffFilter)?.name ?? staffFilter}</span> : null}
+        {statusFilter ? <span className="text-xs text-[#536068]">{statusText(statusFilter as AppointmentDTO["status"])}</span> : null}
+        <span className="ml-auto hidden items-center gap-1 text-xs text-[#667078] md:flex"><Clock size={14} /> {setup?.timeZone}</span>
+      </div>
     </header>
 
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-2 py-4 md:px-6 md:py-5">
       {notice ? <div role="status" className="rounded-xl border border-[#CDE8D5] bg-[#EFFBF4] px-4 py-3 text-sm font-semibold text-[#356B4A]">{notice}</div> : null}
-      {setupLoading ? <LoadingState label="Cargando calendario" /> : error && !setup ? <ErrorState title="No pudimos cargar la agenda" description={error} action={<Button variant="outline" onClick={retry}>Reintentar</Button>} /> : loading ? <LoadingState label="Cargando reservas" /> : error ? <ErrorState title="No pudimos cargar las reservas" description={error} action={<Button variant="outline" onClick={retry}>Reintentar</Button>} /> : !setup ? <LoadingState label="Cargando calendario" /> : !setup.services.length ? <EmptyState title="No hay servicios disponibles" description="Agregá un servicio activo para crear reservas internas." /> : !setup.staff.length && !setup.services.some((service) => service.staffSelectionMode === "NO_ASSIGNMENT") ? <EmptyState title="Todavía no hay profesionales" description="Agregá profesionales y habilitá los servicios que prestan para comenzar a asignar reservas." /> : <>
-        {!visible.length ? <div role="status" className="rounded-xl border border-[#E4E9E7] bg-white px-4 py-3 text-sm text-[#667078]">No hay reservas para este período. Podés crear una reserva cuando quieras.</div> : null}
+      {settingsOpen && setup && organizationId && role !== "EMPLOYEE" ? <AgendaSettings organizationId={organizationId} setup={setup} onChanged={() => { refreshSetup(); setNotice("Configuración guardada"); }} /> : null}
+      {setup && !setupLoading && !setupError && !setup.calendars.find(calendar => calendar.kind === "BUSINESS")?.weeklyWindows.length ? <div className="rounded-xl border border-[#E4E9E7] bg-white px-4 py-3 text-sm text-[#536068]">El negocio todavía no tiene horarios semanales. {role !== "EMPLOYEE" ? <button type="button" className="font-bold underline" onClick={() => setSettingsOpen(true)}>Configurar horarios</button> : "Pedile a un administrador que los configure."}</div> : null}
+      {setup && !setupLoading && !setupError && !canCreate && !loading && !error ? <div className="rounded-xl border border-[#E4E9E7] bg-white px-4 py-3 text-sm text-[#536068]">{!setup.services.length ? "Para crear turnos, agregá un servicio activo." : "Para servicios con asignación, habilitá un profesional activo."} {role !== "EMPLOYEE" ? <><Link className="font-bold underline" href="/app/servicios">Servicios</Link> · <Link className="font-bold underline" href="/app/profesionales">Profesionales</Link> · <button type="button" className="font-bold underline" onClick={() => setSettingsOpen(true)}>Horarios</button></> : "Pedile a un administrador que complete la configuración."}</div> : null}
+      {setupError ? <div role="alert" className="rounded-xl border border-[#F1D6D0] bg-[#FFF6F3] p-3 text-sm text-[#A04439]">No pudimos cargar parte de la configuración. <button type="button" onClick={retry} className="font-bold underline">Reintentar</button></div> : null}
+      {loading ? <LoadingState label={hasLoadedAppointments ? "Actualizando turnos" : "Cargando turnos"} /> : error ? <ErrorState title="No pudimos cargar los turnos" description={error} action={<Button variant="outline" onClick={retry}>Reintentar</Button>} /> : !setup ? <LoadingState label="Cargando calendario" /> : <>
+        {!visible.length ? <div role="status" className="rounded-xl border border-[#E4E9E7] bg-white px-4 py-3 text-sm text-[#667078]">{appointments.length ? "No hay turnos que coincidan con los filtros." : "No hay reservas para este período."}</div> : null}
         <CalendarGrid mode={mode} columns={calendarColumns} setup={setup} appointments={visible} onSelect={(appointment) => setPanel({ mode: "detail", id: appointment.id })} startMinute={timeRange.start} endMinute={timeRange.end} />
       </>}
     </div>
-    {panel && setup && organizationId ? <AgendaPanel key={`${panel.mode}:${"id" in panel ? panel.id : "new"}`} organizationId={organizationId} role={role} setup={setup} mode={panel.mode} date={date} appointment={selected} onClose={() => setPanel(null)} onChanged={onChanged} onMode={(next) => setPanel(panel && "id" in panel ? { mode: next, id: panel.id } : panel)} /> : null}
+    {panel && setup && organizationId ? <AgendaPanel key={`${organizationId}:${userId}:${panel.mode}:${"id" in panel ? panel.id : "new"}`} organizationId={organizationId} role={role} setup={setup} mode={panel.mode} date={date} appointment={selected} onClose={() => setPanel(null)} onChanged={onChanged} onMode={(next) => setPanel(panel && "id" in panel ? { mode: next, id: panel.id } : panel)} /> : null}
   </main>;
 }
 
@@ -153,7 +193,7 @@ function CalendarGrid({ mode, columns, setup, appointments, onSelect, startMinut
     <div className="hidden min-h-0 flex-1 overflow-auto rounded-2xl border border-[#E4E9E7] bg-white shadow-[0_4px_20px_-2px_rgba(24,32,38,.04)] md:block">
     <div style={{ display: "grid", gridTemplateColumns: gridTemplate, minWidth: "max-content" }} className="relative">
       <div className="sticky top-0 left-0 z-30 border-b border-r border-[#E4E9E7] bg-[#F8FAF9]" />
-      {columns.map((column) => <div key={`head-${column.id}`} className="sticky top-0 z-20 border-b border-r border-[#E4E9E7] bg-[#F8FAF9] px-3 py-3 text-center"><p className="text-sm font-bold capitalize">{column.label}</p><p className="mt-0.5 truncate text-[11px] text-[#667078]">{mode === "DAY" ? column.staffMemberId ? setup.staff.find((person) => person.id === column.staffMemberId)?.name ?? "Profesional" : "Sin profesional" : setup.staff.length ? `${setup.staff.length} profesionales` : "Sin profesional"}</p></div>)}
+      {columns.map((column) => <div key={`head-${column.id}`} className="sticky top-0 z-20 border-b border-r border-[#E4E9E7] bg-[#F8FAF9] px-3 py-3 text-center"><p className="text-sm font-bold capitalize">{column.label}</p><p className="mt-0.5 truncate text-[11px] text-[#667078]">{mode === "DAY" ? column.staffMemberId ? column.label : "Sin profesional" : setup.staff.length ? `${setup.staff.length} profesionales` : "Sin profesional"}</p></div>)}
       <div className="sticky left-0 z-20 border-r border-[#E4E9E7] bg-white" style={{ height: totalHeight }}>
         {hours.map((hour) => <div key={hour} className="relative border-t border-[#E4E9E7] pr-2 text-right text-[11px] font-medium text-[#667078]" style={{ height: hourHeight }}><span className="relative -top-2 bg-white px-1">{String(hour).padStart(2, "0")}:00</span></div>)}
       </div>
@@ -219,12 +259,14 @@ function assignLanes(items: AppointmentDTO[], timeZone: string) {
   return positions;
 }
 
-function dayColumns(setup: Awaited<ReturnType<typeof loadAgendaSetup>> | null, staffFilter: string) {
+function dayColumns(setup: Awaited<ReturnType<typeof loadAgendaSetup>> | null, appointments: AppointmentDTO[], staffFilter: string) {
   const staff = (setup?.staff ?? []).filter((person) => !staffFilter || person.id === staffFilter);
-  return [...staff.map((person) => ({ id: person.id, label: person.name, staffMemberId: person.id, date: "" })), { id: "none", label: "Sin asignación", staffMemberId: null, date: "" }];
+  const historical = new Map(appointments.filter(item => item.staffMemberId && (!staffFilter || item.staffMemberId === staffFilter) && !staff.some(person => person.id === item.staffMemberId)).map(item => [item.staffMemberId!, item.staffNameSnapshot ?? "Profesional archivado"]));
+  return [...staff.map((person) => ({ id: person.id, label: person.name, staffMemberId: person.id, date: "" })), ...Array.from(historical, ([id, label]) => ({ id, label, staffMemberId: id, date: "" })), { id: "none", label: "Sin asignación", staffMemberId: null, date: "" }];
 }
 function closureBlocks(setup: NonNullable<Awaited<ReturnType<typeof loadAgendaSetup>>>, date: string, staffId: string | null, start: number, end: number, mode: Mode) {
   const business = setup.calendars.find((calendar) => calendar.kind === "BUSINESS");
+  if (!business) return [];
   const staff = staffId ? setup.calendars.find((calendar) => calendar.staffMemberId === staffId) : undefined;
   const dayWindows = (calendar?: typeof business) => {
     if (!calendar) return [] as Array<{ startMinute: number; endMinute: number }>;

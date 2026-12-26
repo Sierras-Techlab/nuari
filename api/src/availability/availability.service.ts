@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Temporal } from '@js-temporal/polyfill';
 import { ApiError } from '../common/errors.js';
 import { Clock } from '../common/clock.js';
+import { hasActiveSubscription } from '../subscriptions/subscription.policy.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { BookingScope } from './scheduling-read.service.js';
 import { SchedulingReadService } from './scheduling-read.service.js';
@@ -63,9 +64,9 @@ export class AvailabilityService {
 
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${scope.organizationId}::uuid FOR SHARE`;
-      const organization = await tx.organization.findUnique({ where: { id: scope.organizationId }, select: { timezone: true, slug: true } });
+      const organization = await tx.organization.findUnique({ where: { id: scope.organizationId }, select: { timezone: true, slug: true, businessType: true } });
       if (!organization) throw new ApiError(404, 'ORGANIZATION_NOT_FOUND', 'No se encontró la organización.');
-      if (publicOnly && organization.slug !== publicSlug) throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
+      if (publicOnly && (organization.slug !== publicSlug || organization.businessType !== 'SERVICES')) throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
       if (publicOnly) {
         const publishedService = await tx.service.findFirst({ where: { id: query.serviceId, organizationId: scope.organizationId, active: true, publicBookable: true }, select: { id: true } });
         if (!publishedService) throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
@@ -75,10 +76,9 @@ export class AvailabilityService {
         ? await tx.schedulingSettings.findUnique({ where: { organizationId: scope.organizationId } })
         : await tx.schedulingSettings.upsert({ where: { organizationId: scope.organizationId }, create: { organizationId: scope.organizationId }, update: {} });
       const subscription = publicOnly ? await tx.subscription.findUnique({ where: { organizationId: scope.organizationId } }) : null;
-      if (publicOnly && (!settings?.publicBookingEnabled || !subscription || !(
-        subscription.status === 'TRIALING' ? subscription.trialStartedAt <= this.clock.now() && this.clock.now() < subscription.trialEndsAt
-          : subscription.status === 'ACTIVE' && !!subscription.paidThrough && subscription.paidThrough > this.clock.now()
-      ))) throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
+      if (publicOnly && (!settings?.publicBookingEnabled || !hasActiveSubscription(subscription, this.clock.now()))) {
+        throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
+      }
       if (!settings) throw new ApiError(404, 'BOOKING_NOT_AVAILABLE', 'La reserva pública no está disponible.');
       const now = this.clock.now();
       const nowLocalDate = Temporal.PlainDate.from(toLocalDateTime(now.toISOString(), organization.timezone).date);

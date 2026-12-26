@@ -61,6 +61,15 @@ import {
   type PublicRescheduleInput,
   type PublicCancelInput,
   type PublicManagedBookingResultDTO,
+  type HotelDTO,
+  type CreateHotelInput,
+  type UpdateHotelInput,
+  type CreateRoomTypeInput,
+  type UpdateRoomTypeInput,
+  type RoomTypeDTO,
+  type CreateRoomInput,
+  type UpdateRoomInput,
+  type RoomDTO,
 } from "./contracts";
 
 import { ApiError, toApiError } from "./errors";
@@ -225,6 +234,17 @@ export async function getOrganization(organizationId: string, signal?: AbortSign
 export const updateOrganization = (organizationId: string, input: UpdateOrganizationInput) =>
   apiPatch<{ organization: OrganizationDTO; membership: MembershipDTO }>(`/organizations/${encodeURIComponent(organizationId)}`, input);
 
+export async function getHotels(organizationId: string, status: "active" | "archived" | "all" = "active", signal?: AbortSignal): Promise<HotelDTO[]> {
+  try { return (await getApiClient().get<HotelDTO[]>(`/organizations/${encodeURIComponent(organizationId)}/hotels`, { params: { status }, signal })).data; }
+  catch (error) { throw toApiError(error); }
+}
+export const createHotel = (organizationId: string, input: CreateHotelInput) => apiMutation<HotelDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels`, input);
+export const updateHotel = (organizationId: string, hotelId: string, input: UpdateHotelInput, version: number) => apiPatchVersioned<HotelDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(hotelId)}`, input, version);
+export const createRoomType = (organizationId: string, hotelId: string, input: CreateRoomTypeInput) => apiMutation<RoomTypeDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(hotelId)}/room-types`, input);
+export const updateRoomType = (organizationId: string, hotelId: string, roomTypeId: string, input: UpdateRoomTypeInput, version: number) => apiPatchVersioned<RoomTypeDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(hotelId)}/room-types/${encodeURIComponent(roomTypeId)}`, input, version);
+export const createRoom = (organizationId: string, hotelId: string, input: CreateRoomInput) => apiMutation<RoomDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(hotelId)}/rooms`, input);
+export const updateRoom = (organizationId: string, hotelId: string, roomId: string, input: UpdateRoomInput, version: number) => apiPatchVersioned<RoomDTO>(`/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(hotelId)}/rooms/${encodeURIComponent(roomId)}`, input, version);
+
 export async function getMembers(organizationId: string, signal?: AbortSignal): Promise<MemberDetailDTO[]> {
   try { return (await getApiClient().get<MemberDetailDTO[]>(`/organizations/${encodeURIComponent(organizationId)}/members`, { signal })).data; }
   catch (error) { throw toApiError(error); }
@@ -315,6 +335,14 @@ export async function getBookingCalendars(organizationId: string, signal?: Abort
   try { return (await getApiClient().get<BookingCalendarDTO[]>(`/organizations/${encodeURIComponent(organizationId)}/scheduling/calendars`, { signal })).data; }
   catch (error) { throw toApiError(error); }
 }
+export const createStaffCalendar = (organizationId: string, staffMemberId: string) =>
+  apiMutation<{ id: string; version: number }>(`/organizations/${encodeURIComponent(organizationId)}/scheduling/calendars`, { kind: "STAFF", staffMemberId });
+export const replaceWeeklyWindows = (organizationId: string, calendarId: string, windows: BookingCalendarDTO["weeklyWindows"], version: number) =>
+  apiPutVersioned<{ calendarId: string; version: number }>(`/organizations/${encodeURIComponent(organizationId)}/scheduling/calendars/${encodeURIComponent(calendarId)}/weekly-windows`, { windows }, version);
+export const replaceDayOverride = (organizationId: string, calendarId: string, date: string, windows: Array<{ startMinute: number; endMinute: number }>, version: number) =>
+  apiPutVersioned<{ calendarId: string; localDate: string; version: number }>(`/organizations/${encodeURIComponent(organizationId)}/scheduling/calendars/${encodeURIComponent(calendarId)}/overrides/${encodeURIComponent(date)}`, { windows }, version);
+export const updateSchedulingSettings = (organizationId: string, input: { publicBookingEnabled: boolean }, version: number) =>
+  apiPatchVersioned<SchedulingSettingsDTO>(`/organizations/${encodeURIComponent(organizationId)}/scheduling/settings`, input, version);
 export const createAppointment = (organizationId: string, input: AppointmentCreateInput, idempotencyKey: string) =>
   apiMutation<AppointmentDTO>(`/organizations/${encodeURIComponent(organizationId)}/appointments`, input, { headers: { "Idempotency-Key": idempotencyKey } });
 export const cancelAppointment = (organizationId: string, appointmentId: string, version: number, reasonCode: AppointmentCancelReason) =>

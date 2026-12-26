@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     // `next typegen` (script typecheck) carga esta config con la fase de build de producción, pero no usa los destinos.
     const typegenOnly = process.argv.includes("typegen");
-    const origin = getInternalApiOrigin(typegenOnly ? { ...process.env, NODE_ENV: "development" } : process.env);
+    if (typegenOnly || (process.env.NODE_ENV === "development" && !process.env.API_INTERNAL_URL)) return [];
+    const origin = getInternalApiOrigin();
     return [{ source: "/api/:path*", destination: `${origin}/api/:path*` }];
   },
   async headers() {

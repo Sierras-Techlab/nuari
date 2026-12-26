@@ -9,6 +9,7 @@ import type { OperationalAuditAction, OperationalAuditField } from '../organizat
 import { OrganizationsService } from '../organizations/organizations.service.js';
 import type { TenantContext } from '../organizations/tenant.guard.js';
 import type { BookingScope } from '../availability/scheduling-read.service.js';
+import { publicationIssue } from '../availability/scheduling-read.service.js';
 import { CategoryStatusFilter, type CreateServiceCategoryDto, type ServiceCategoryListQueryDto, type UpdateServiceCategoryDto } from './service-categories.dto.js';
 import { isValidServicePrice, ServiceStatusFilter, type CreateServiceDto, type ServiceListQueryDto, type UpdateServiceDto } from './services.dto.js';
 import { serviceCategoryDto, serviceDto } from './services.mapper.js';
@@ -75,7 +76,7 @@ function validatePrice(pricingType: string, price: string | null | undefined, cu
 
 function auditFields(input: CreateServiceDto | UpdateServiceDto): OperationalAuditField[] {
   const fields: OperationalAuditField[] = [];
-  for (const field of ['name', 'description', 'durationMinutes', 'pricingType', 'price', 'categoryId', 'active', 'sortOrder', 'staffSelectionMode', 'modality'] as const) {
+  for (const field of ['name', 'description', 'durationMinutes', 'pricingType', 'price', 'categoryId', 'active', 'sortOrder', 'staffSelectionMode', 'modality', 'publicBookable'] as const) {
     if (Reflect.get(input, field) !== undefined) fields.push(field);
   }
   return fields;
@@ -251,6 +252,13 @@ export class ServiceCatalogService {
         const current = await tx.service.findFirst({ where });
         if (!current) throw serviceNotFound();
         if (current.version !== version) throw versionConflict('servicio');
+        const publicBookable = input.publicBookable ?? current.publicBookable;
+        const active = input.active ?? current.active;
+        if (input.publicBookable === true && !active) throw new ApiError(409, 'PUBLICATION_CONFIGURATION_REQUIRED', 'Reactivá el servicio antes de publicarlo.');
+        if (active && publicBookable && (input.publicBookable === true || input.active === true || (input.durationMinutes !== undefined && input.durationMinutes !== current.durationMinutes) || (input.staffSelectionMode !== undefined && input.staffSelectionMode !== current.staffSelectionMode))) {
+          const issue = await publicationIssue(context.organizationId, { id: current.id, durationMinutes: input.durationMinutes ?? current.durationMinutes, staffSelectionMode: input.staffSelectionMode ?? current.staffSelectionMode }, tx);
+          if (issue) throw new ApiError(409, 'PUBLICATION_CONFIGURATION_REQUIRED', issue);
+        }
         const pricingType = input.pricingType ?? current.pricingType;
         const effectivePrice = input.price !== undefined ? input.price : current.price?.toFixed(2) ?? null;
         const price = validatePrice(pricingType, effectivePrice, organization.currency);
@@ -268,6 +276,7 @@ export class ServiceCatalogService {
         if (input.durationMinutes !== undefined) data.durationMinutes = input.durationMinutes;
         if (input.categoryId !== undefined) data.categoryId = categoryId;
         if (input.active !== undefined) data.active = input.active;
+        if (input.publicBookable !== undefined) data.publicBookable = input.publicBookable;
         if (input.sortOrder !== undefined) data.sortOrder = input.sortOrder;
         if (input.staffSelectionMode !== undefined) data.staffSelectionMode = input.staffSelectionMode;
         if (input.modality !== undefined) data.modality = input.modality;

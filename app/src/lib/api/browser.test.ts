@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AxiosError, AxiosHeaders } from "axios";
 import { apiMutation, apiPatchVersioned, apiPut, cancelPublicBooking, clearCsrfToken, createOrganization, createPublicBooking, createStaffMember, getPublicAvailability, getPublicBookingCatalog, getPublicBookingStaff, getPublicManagedBooking, getPublicRescheduleAvailability, getSnapshot, getStaffMember, getStaffMemberServices, login, logout, reschedulePublicBooking, updateStaffMember } from "./browser";
 import { ApiError } from "./errors";
 import { isApiErrorDTO } from "./contracts";
@@ -21,6 +22,20 @@ describe("same-origin mutation transport", () => {
     expect(post).toHaveBeenCalledTimes(2); expect(get).toHaveBeenCalledTimes(2);
     expect(post.mock.calls[0]?.[1]).toBe(payload); expect(post.mock.calls[1]?.[1]).toBe(payload);
     expect(post.mock.calls[1]?.[2]).toEqual({ headers: { "Idempotency-Key": "immutable-key", "X-CSRF-Token": "new" } });
+  });
+  it("renews a rejected CSRF token from an Axios response before retrying registration", async () => {
+    const response = {
+      status: 403, statusText: "Forbidden", headers: {}, config: { headers: new AxiosHeaders() },
+      data: { code: "CSRF_INVALID", message: "La solicitud no pudo verificarse." },
+    };
+    post.mockRejectedValueOnce(new AxiosError("Request failed with status code 403", "ERR_BAD_REQUEST", undefined, undefined, response));
+    get.mockResolvedValueOnce({ data: { csrfToken: "old" } }).mockResolvedValueOnce({ data: { csrfToken: "new" } });
+    const payload = { name: "Juan Pérez", email: "juan@example.com", password: "correct horse battery" };
+    await apiMutation("/auth/register", payload);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[0]).toEqual(["/auth/register", payload, { headers: { "X-CSRF-Token": "old" } }]);
+    expect(post.mock.calls[1]).toEqual(["/auth/register", payload, { headers: { "X-CSRF-Token": "new" } }]);
   });
   it("does not loop after the second CSRF rejection", async () => {
     post.mockRejectedValue(new ApiError(403, "CSRF_INVALID", "Invalid"));
