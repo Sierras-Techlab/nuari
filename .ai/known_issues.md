@@ -4,7 +4,7 @@
 
 ## Despliegue
 
-Vercel Services está configurado en `vercel.json` como beta para Next.js y NestJS. Los logs del primer deploy mostraron que el entrypoint de API se cargaba como Function sin un handler exportado. `api/src/vercel.ts` ahora exporta el handler y `api/src/main.ts` conserva el arranque local; falta desplegar esta corrección y validar health, auth/CSRF, cookies y acceso a Neon antes de producción.
+Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app` (dominio verificado del proyecto). El deployment `dpl_B2QHVfrVEwvTWWwVXUGdaE78J9RG` está Ready y la raíz responde 200, pero `/api/health` da 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`. Vercel no muestra un log nuevo asociado a la solicitud. Se ajustó localmente `api/src/vercel.ts` para exportar la instancia Express inicializada; typecheck, lint y build pasan. El cambio todavía debe llegar a un nuevo deployment; después verificar `/api/health`, autenticación, CSRF, cookies y Neon.
 
 ## Decisiones de producto abiertas
 
