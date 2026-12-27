@@ -3,6 +3,7 @@
   "services": {
     "api": {
       "root": "api/",
+      "framework": "express",
       "entrypoint": "src/vercel.ts",
       "installCommand": "npm ci && npm run db:generate"
     },

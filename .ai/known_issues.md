@@ -1,10 +1,10 @@
 # Problemas conocidos y decisiones abiertas
 
-- Actualizado: 2026-12-26
+- Actualizado: 2026-12-27
 
 ## Despliegue
 
-Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app` (dominio verificado del proyecto). El commit `75d836e` exporta la instancia Express inicializada desde `api/src/vercel.ts`; su deployment `dpl_9ZWTv5WCUfvH8qYdGfe8fP9viV2F` está Ready, pero `/api/health` continúa con 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`. El conector de Vercel no devuelve logs de runtime para esa solicitud. Hace falta el log de Functions/Runtime Logs de ese deployment para identificar el fallo restante y después verificar API, autenticación, CSRF, cookies y Neon.
+Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app`. El deployment `dpl_BPzUH214pgxiAXAoZbyjiDfRmFiM` está Ready, pero `/api/health` y `/api/auth/csrf` siguen devolviendo 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`. El build confirma `api/src/vercel.ts` como entrypoint; las capturas de Functions muestran `Path Type: Streaming Function`, compatible con el handler Express documentado por Vercel. El conector aún no devuelve logs ni trazas de runtime para los requests. El siguiente deployment declara explícitamente framework Express y registrará fallos seguros de inicialización; después hay que inspeccionar su primer request y verificar API, autenticación, CSRF, cookies y Neon.
 
 ## Decisiones de producto abiertas
 
