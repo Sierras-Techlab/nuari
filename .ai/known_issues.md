@@ -4,7 +4,7 @@
 
 ## Despliegue
 
-Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app`. El deployment `dpl_APqHhBzZd5bJXizsY6su4KoqibiC` (commit `e2f11fe`) está Ready, pero `/api/health` sigue con 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`; los requests web a `/`, `/login` y `/register` responden 200. El dashboard muestra la función `api` esperando respuesta y no registra salida de runtime para ella. El código ya declara Express y envuelve las importaciones/inicialización con respuesta 503 de respaldo, pero ese handler no está llegando a responder en producción. En local, Nest inicia con variables de producción válidas. Falta identificar el fallo de invocación en Vercel y luego verificar API, autenticación, CSRF, cookies y Neon. Request reciente: `dhz47-1798408885420-63f380c4f23b`.
+El despliegue de producción `dpl_5H2fc3J9VBKXKVTwy7PjjqejJ3Hv` devuelve 500 `INTERNAL_FUNCTION_INVOCATION_FAILED` en salud (`iad1::rlnh4-1798410606407-62c5c7282d41`) y CSRF (`gru1::crg68-1798410566431-f070b69face9`). Vercel no devolvió logs de la aplicación. La causa sigue abierta. El cambio local de [TASK-25](../docs/tasks/TASK-25-invocacion-api-vercel.md) requiere validación remota. Los cuatro secretos de seguridad y `TRUSTED_PROXY_CIDRS` están asignados únicamente a Production. Para validar en Preview, completar la [configuración de despliegue](../docs/architecture/deployment.md) y confirmar el destino de PostgreSQL antes de probar el registro.
 
 ## Decisiones de producto abiertas
 

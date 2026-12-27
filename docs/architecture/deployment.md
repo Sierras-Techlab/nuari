@@ -15,15 +15,19 @@ Neon PostgreSQL: São Paulo
 
 ## Frontend
 
-Next.js y NestJS se despliegan como servicios separados en el mismo proyecto Vercel mediante [`vercel.json`](../../vercel.json). El servicio API declara el framework Express y `api/src/vercel.ts` como entrypoint, inicializa Nest y exporta la app Express para el runtime de Vercel; `api/src/main.ts` queda para el servidor persistente local. Si falla la inicialización, el entrypoint registra el tipo de error y una ubicación de código segura, y responde 503 con un mensaje genérico. El rewrite del proyecto envía `/api/*` al servicio API y el resto al servicio Next. El navegador consume `/api` en el mismo origen web.
+Next.js y NestJS se despliegan como servicios separados en el mismo proyecto Vercel mediante [`vercel.json`](../../vercel.json). El rewrite envía `/api/*` al servicio API y el resto a Next. El navegador consume `/api` en el mismo origen web.
 
 Next usa `API_INTERNAL_URL` server-only, inyectada por un service binding hacia Nest, para sus solicitudes server-side según [ADR-006](decisions/ADR-006-same-origin-web-api-transport.md). Vercel solo resuelve bindings en runtime, por eso Next no declara además un rewrite interno durante el build de Vercel. La URL interna no se publica en componentes ni variables `NEXT_PUBLIC_*`.
 
-Vercel Services está en beta. Validar el preview corregido con health check, autenticación, CSRF, cookies y consultas PostgreSQL antes de habilitar tráfico de producción. El entrypoint de la API debe exportar la app Express inicializada; no puede ser el bootstrap local que llama `listen()`.
+Vercel Services está en beta. Antes de promover un Preview, configurar las variables de la API para ese entorno, con secretos propios, una base aislada y el origen HTTPS exacto del Preview. Verificar salud, autenticación, CSRF, cookies y acceso a PostgreSQL.
 
 ## API
 
-NestJS se despliega como Vercel Service/Function. La operación inicial debe incluir:
+El servicio Express exporta la aplicación de inmediato desde [`api/src/vercel.ts`](../../api/src/vercel.ts). La primera solicitud inicia Nest y las concurrentes comparten ese arranque. Si falla, la solicitud recibe un 503 genérico y la siguiente puede reintentar. Si supera 10 segundos, la solicitud recibe 503 y el arranque sigue en curso. El servidor local usa `api/src/main.ts` y `listen()`.
+
+Los eventos `server.vercel_starting`, `server.vercel_ready`, `server.vercel_start_failed` y `server.vercel_start_timeout` permiten seguir el arranque. Probar primero `GET /api/health`, que no consulta PostgreSQL. Para `GET /api/auth/csrf`, enviar el encabezado `Origin` con el origen configurado o usar el navegador desde ese origen. La emisión del token usa el limitador de PostgreSQL.
+
+La operación inicial debe incluir:
 
 - HTTPS mediante proxy o plataforma administrada.
 - Health check.
