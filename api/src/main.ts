@@ -29,4 +29,4 @@ async function bootstrap() {
     process.exitCode = 1;
   }
 }
-await bootstrap();
+void bootstrap();
