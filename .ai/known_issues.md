@@ -4,7 +4,7 @@
 
 ## Despliegue
 
-Vercel Services está configurado en `vercel.json` como beta para Next.js y NestJS. Falta validar un preview real con variables de entorno, binding, auth/CSRF y acceso a Neon antes de producción.
+Vercel Services está configurado en `vercel.json` como beta para Next.js y NestJS. Los logs del primer deploy mostraron que el entrypoint de API se cargaba como Function sin un handler exportado. `api/src/vercel.ts` ahora exporta el handler y `api/src/main.ts` conserva el arranque local; falta desplegar esta corrección y validar health, auth/CSRF, cookies y acceso a Neon antes de producción.
 
 ## Decisiones de producto abiertas
 

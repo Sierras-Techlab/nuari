@@ -1,18 +1,14 @@
 import 'dotenv/config';
-import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { configureApp, getApiPort } from './app.config.js';
-import { AppModule } from './app.module.js';
+import { getApiPort } from './app.config.js';
+import { createApiApplication } from './application.js';
 import { publishDevelopmentPort } from './common/development-port.js';
 import { safeErrorFields, serverLogs } from './common/logging/structured-logger.js';
 
 async function bootstrap() {
   let app: NestExpressApplication | undefined;
   try {
-    app = await NestFactory.create<NestExpressApplication>(AppModule, {
-      bodyParser: false, logger: serverLogs, abortOnError: false,
-    });
-    configureApp(app);
+    app = await createApiApplication();
     const port = getApiPort();
     for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       process.once(signal, () => serverLogs.info('server.stopping', { signal }));
