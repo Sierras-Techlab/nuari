@@ -4,7 +4,7 @@
 
 ## Despliegue
 
-Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app`. El deployment `dpl_F7PCwrydQDQyiTnKVBptuFfJugFb` está Ready con framework Express explícito, pero `/api/health` todavía devuelve 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`. El conector no entrega logs de runtime ni trazas para ese request. En local, Nest inicia con configuración de producción válida. El siguiente cambio atrapa errores de carga/inicialización y devuelve 503 genérico con registro saneado, para hacer visible el fallo desde Runtime Logs. Luego hay que verificar API, autenticación, CSRF, cookies y Neon.
+Vercel Services está configurado en `vercel.json` para Next.js y NestJS. Production tiene los cuatro secretos distintos de seguridad, `TRUSTED_PROXY_CIDRS` explícito y `WEB_ORIGIN=https://nuari-nine.vercel.app`. El deployment `dpl_APqHhBzZd5bJXizsY6su4KoqibiC` (commit `e2f11fe`) está Ready, pero `/api/health` sigue con 500 `INTERNAL_FUNCTION_INVOCATION_FAILED`; los requests web a `/`, `/login` y `/register` responden 200. El dashboard muestra la función `api` esperando respuesta y no registra salida de runtime para ella. El código ya declara Express y envuelve las importaciones/inicialización con respuesta 503 de respaldo, pero ese handler no está llegando a responder en producción. En local, Nest inicia con variables de producción válidas. Falta identificar el fallo de invocación en Vercel y luego verificar API, autenticación, CSRF, cookies y Neon. Request reciente: `dhz47-1798408885420-63f380c4f23b`.
 
 ## Decisiones de producto abiertas
 
