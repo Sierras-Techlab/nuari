@@ -15,7 +15,7 @@ Neon PostgreSQL: São Paulo
 
 ## Frontend
 
-Next.js y NestJS se despliegan como servicios separados en el mismo proyecto Vercel mediante [`vercel.json`](../../vercel.json). El servicio API declara el framework Express y `api/src/vercel.ts` como entrypoint, inicializa Nest y exporta la app Express para el runtime de Vercel; `api/src/main.ts` queda para el servidor persistente local. Si falla la inicialización, el entrypoint registra el tipo de error y una ubicación de código segura antes de propagarlo al runtime. El rewrite del proyecto envía `/api/*` al servicio API y el resto al servicio Next. El navegador consume `/api` en el mismo origen web.
+Next.js y NestJS se despliegan como servicios separados en el mismo proyecto Vercel mediante [`vercel.json`](../../vercel.json). El servicio API declara el framework Express y `api/src/vercel.ts` como entrypoint, inicializa Nest y exporta la app Express para el runtime de Vercel; `api/src/main.ts` queda para el servidor persistente local. Si falla la inicialización, el entrypoint registra el tipo de error y una ubicación de código segura, y responde 503 con un mensaje genérico. El rewrite del proyecto envía `/api/*` al servicio API y el resto al servicio Next. El navegador consume `/api` en el mismo origen web.
 
 Next usa `API_INTERNAL_URL` server-only, inyectada por un service binding hacia Nest, para sus solicitudes server-side según [ADR-006](decisions/ADR-006-same-origin-web-api-transport.md). Vercel solo resuelve bindings en runtime, por eso Next no declara además un rewrite interno durante el build de Vercel. La URL interna no se publica en componentes ni variables `NEXT_PUBLIC_*`.
 
