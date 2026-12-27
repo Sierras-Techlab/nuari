@@ -3,8 +3,8 @@
   "services": {
     "api": {
       "root": "api/",
-      "framework": "express",
-      "entrypoint": "src/vercel.ts",
+      "framework": "nestjs",
+      "entrypoint": "src/main.ts",
       "installCommand": "npm ci && npm run db:generate"
     },
     "app": {

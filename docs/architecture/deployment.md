@@ -23,9 +23,9 @@ Vercel Services está en beta. Antes de promover un Preview, configurar las vari
 
 ## API
 
-El servicio Express exporta la aplicación de inmediato desde [`api/src/vercel.ts`](../../api/src/vercel.ts). La primera solicitud inicia Nest y las concurrentes comparten ese arranque. Si falla, la solicitud recibe un 503 genérico y la siguiente puede reintentar. Si supera 10 segundos, la solicitud recibe 503 y el arranque sigue en curso. El servidor local usa `api/src/main.ts` y `listen()`.
+El servicio declara `nestjs` y usa [`api/src/main.ts`](../../api/src/main.ts) como en el entorno local. El arranque llama a `app.listen()` con el puerto del entorno. Vercel gestiona la función y el tráfico HTTP.
 
-Los eventos `server.vercel_starting`, `server.vercel_ready`, `server.vercel_start_failed` y `server.vercel_start_timeout` permiten seguir el arranque. Probar primero `GET /api/health`, que no consulta PostgreSQL. Para `GET /api/auth/csrf`, enviar el encabezado `Origin` con el origen configurado o usar el navegador desde ese origen. La emisión del token usa el limitador de PostgreSQL.
+Los eventos `server.started` y `server.start_failed` permiten seguir el arranque. Probar primero `GET /api/health`, que no consulta PostgreSQL. Para `GET /api/auth/csrf`, enviar el encabezado `Origin` con el origen configurado o usar el navegador desde ese origen. La emisión del token usa el limitador de PostgreSQL.
 
 La operación inicial debe incluir:
 
